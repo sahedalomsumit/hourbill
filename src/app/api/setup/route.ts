@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { ID, Query } from "node-appwrite";
 import { z } from "zod";
-import { createAdminSupabaseClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { createAdminServices, isAppwriteAdminConfigured, DATABASE_ID } from "@/lib/appwrite/server";
+import { ownerPermissions, toRowData } from "@/lib/appwrite/rows";
 import { defaultProfile, defaultSettings } from "@/lib/constants";
 
 export const runtime = "nodejs";
@@ -13,28 +15,49 @@ const bodySchema = z.object({
   fullName: z.string().trim().max(160).optional(),
 });
 
+/** Tables that receive the owner's one-time defaults. */
+const TABLES_TO_LOCK = [
+  "profiles",
+  "user_settings",
+  "clients",
+  "invoices",
+  "invoice_items",
+  "payments",
+  "email_logs",
+  "invoice_sequences",
+];
+
 /**
- * One-time owner account creation. Public registration is disabled entirely;
- * this endpoint is disabled unless SETUP_SECRET is configured.
+ * One-time owner account creation.
+ *
+ * There is no public sign-up anywhere in the app. This endpoint only works
+ * while SETUP_SECRET is set, only while the project has zero users, and it
+ * finishes by narrowing every table's create permission to the new owner — so
+ * even an account created directly through the Appwrite console cannot write
+ * workspace data.
  */
 export async function POST(request: NextRequest) {
   const setupSecret = process.env.SETUP_SECRET;
   if (!setupSecret) {
     return NextResponse.json(
-      { error: "Setup is disabled. Add SETUP_SECRET to the environment to create the owner account." },
+      {
+        error:
+          "Setup is disabled. Add SETUP_SECRET to the environment to create the owner account.",
+      },
       { status: 503 },
     );
-  }
-  if (!isSupabaseConfigured()) {
-    return NextResponse.json({ error: "Supabase is not configured" }, { status: 503 });
   }
 
-  const admin = createAdminSupabaseClient();
-  if (!admin) {
+  if (!isAppwriteAdminConfigured()) {
     return NextResponse.json(
-      { error: "SUPABASE_SERVICE_ROLE_KEY is required for one-time setup" },
+      { error: "APPWRITE_API_KEY is required for one-time setup" },
       { status: 503 },
     );
+  }
+
+  const admin = createAdminServices();
+  if (!admin) {
+    return NextResponse.json({ error: "Appwrite is not configured" }, { status: 503 });
   }
 
   let payload: unknown;
@@ -56,43 +79,85 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid setup secret" }, { status: 401 });
   }
 
-  const { data: existing, error: listError } = await admin.auth.admin.listUsers({
-    page: 1,
-    perPage: 1,
-  });
-  if (listError) {
-    return NextResponse.json({ error: listError.message }, { status: 500 });
+  const email = parsed.data.email.trim().toLowerCase();
+
+  let existing;
+  try {
+    existing = await admin.users.list({ queries: [Query.limit(1)] });
+  } catch (error) {
+    return NextResponse.json(
+      { error: (error as Error).message ?? "Could not read the user list" },
+      { status: 500 },
+    );
   }
-  if (existing.users.length > 0) {
+  if (existing.total > 0) {
     return NextResponse.json(
       { error: "An owner account already exists. Sign in instead." },
       { status: 409 },
     );
   }
 
-  const { data: created, error: createError } = await admin.auth.admin.createUser({
-    email: parsed.data.email,
-    password: parsed.data.password,
-    email_confirm: true,
-    user_metadata: { full_name: parsed.data.fullName ?? "" },
-  });
+  const name = parsed.data.fullName?.trim() || "Workspace owner";
 
-  if (createError || !created.user) {
-    return NextResponse.json(
-      { error: createError?.message ?? "Could not create the account" },
-      { status: 500 },
-    );
+  let userId: string;
+  try {
+    const created = await admin.users.create({
+      userId: ID.unique(),
+      email,
+      password: parsed.data.password,
+      name,
+    });
+    userId = created.$id;
+  } catch (error) {
+    const message = (error as { message?: string }).message ?? "Could not create the account";
+    return NextResponse.json({ error: message }, { status: 400 });
   }
 
-  const userId = created.user.id;
-  const profile = {
-    ...defaultProfile(userId),
-    email: parsed.data.email,
-    full_name: parsed.data.fullName || defaultProfile(userId).full_name,
-  };
+  const permissions = ownerPermissions(userId);
 
-  await admin.from("profiles").upsert(profile, { onConflict: "id" });
-  await admin.from("user_settings").upsert(defaultSettings(userId), { onConflict: "id" });
+  // Seed the profile and settings so the first sign-in never starts empty.
+  try {
+    const profile = {
+      ...defaultProfile(userId),
+      email,
+      full_name: parsed.data.fullName?.trim() || defaultProfile(userId).full_name,
+    };
+    await admin.tables.upsertRow({
+      databaseId: DATABASE_ID,
+      tableId: "profiles",
+      rowId: userId,
+      data: toRowData(profile as unknown as Record<string, unknown>),
+      permissions,
+    });
+    await admin.tables.upsertRow({
+      databaseId: DATABASE_ID,
+      tableId: "user_settings",
+      rowId: userId,
+      data: toRowData(defaultSettings(userId) as unknown as Record<string, unknown>),
+      permissions,
+    });
+  } catch (error) {
+    console.warn("[setup] could not seed defaults", error);
+  }
 
-  return NextResponse.json({ ok: true, email: parsed.data.email });
+  // Narrow creation rights: only this user may add rows from now on.
+  const locked: string[] = [];
+  for (const tableId of TABLES_TO_LOCK) {
+    try {
+      const table = await admin.tables.getTable({ databaseId: DATABASE_ID, tableId });
+      await admin.tables.updateTable({
+        databaseId: DATABASE_ID,
+        tableId,
+        name: table.name,
+        permissions: [`create("user:${userId}")`],
+        rowSecurity: true,
+        enabled: true,
+      });
+      locked.push(tableId);
+    } catch (error) {
+      console.warn(`[setup] could not lock ${tableId}`, error);
+    }
+  }
+
+  return NextResponse.json({ ok: true, email, lockedTables: locked.length });
 }

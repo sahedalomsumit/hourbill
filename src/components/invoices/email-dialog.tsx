@@ -18,6 +18,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useOnline } from "@/hooks/use-online";
 import { saveEmailLog } from "@/lib/offline/repo";
+import { appwriteFetch } from "@/lib/appwrite/client";
 import { buildTemplateVars, fillTemplate, renderInvoiceEmail } from "@/lib/email/template";
 import type { Client, Invoice, Profile, UserSettings } from "@/types/db";
 
@@ -88,7 +89,7 @@ export function EmailDialog({
   );
 
   const blockedReason = !configured || localMode
-    ? "Email sending needs Supabase authentication. Configure Supabase to enable it."
+    ? "Email sending needs a signed-in Appwrite session. Configure Appwrite to enable it."
     : !online
       ? "You are offline. Connect to the internet to send this invoice."
       : !client.email
@@ -99,7 +100,7 @@ export function EmailDialog({
     if (!user) return;
     setSending(true);
     try {
-      const response = await fetch("/api/invoices/send", {
+      const response = await appwriteFetch("/api/invoices/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ invoiceId: invoice.id, to, subject, body }),

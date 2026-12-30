@@ -45,7 +45,7 @@ import { listConflicts, resolveConflict, type SyncConflict } from "@/lib/offline
 import { loadSampleData } from "@/lib/sample-data";
 import { formatDateTime } from "@/lib/utils/dates";
 import { downloadCsv } from "@/lib/utils/csv";
-import { SUPABASE_CONFIGURED } from "@/lib/constants";
+import { APPWRITE_CONFIGURED } from "@/lib/constants";
 import type { Profile, UserSettings } from "@/types/db";
 import {
   AlertDialog,
@@ -167,7 +167,7 @@ function DataSettings() {
         <CardHeader>
           <CardTitle>Storage & sync</CardTitle>
           <CardDescription>
-            Everything is written to this device first, then synchronized with Supabase.
+            Everything is written to this device first, then synchronized with Appwrite.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -231,11 +231,11 @@ function DataSettings() {
             </Button>
           </div>
 
-          {!SUPABASE_CONFIGURED ? (
+          {!APPWRITE_CONFIGURED ? (
             <div className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-xs text-muted-foreground">
-              Supabase is not configured. Add <code>NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
-              <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> to <code>.env.local</code> to enable secure
-              login, multi-device sync and email sending.
+              Appwrite is not configured. Add <code>NEXT_PUBLIC_APPWRITE_ENDPOINT</code>,{" "}
+              <code>NEXT_PUBLIC_APPWRITE_PROJECT_ID</code> and <code>APPWRITE_API_KEY</code> to your
+              environment to enable secure login, multi-device sync and email sending.
             </div>
           ) : null}
         </CardContent>
@@ -433,9 +433,9 @@ function SettingsContent() {
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <Database className="h-3.5 w-3.5" />
         Invoices Master — Invoices Made Simple. Data stored locally in IndexedDB, synchronized with
-        Supabase when configured.
+        Appwrite when configured.
         <Badge variant="neutral" className="ml-auto gap-1">
-          <Cloud className="h-3 w-3" /> {SUPABASE_CONFIGURED ? "Supabase connected" : "Local mode"}
+          <Cloud className="h-3 w-3" /> {APPWRITE_CONFIGURED ? "Appwrite connected" : "Local mode"}
         </Badge>
       </div>
     </div>

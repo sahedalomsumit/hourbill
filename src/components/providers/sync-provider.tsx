@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { getAppwrite } from "@/lib/appwrite/client";
 import {
   getSyncState,
   initSyncState,
@@ -14,11 +14,11 @@ import { useAuth } from "@/components/providers/auth-provider";
 import { onDataChange } from "@/lib/offline/repo";
 import { notifyOnlineChange } from "@/hooks/use-online";
 
-/** Keeps IndexedDB and Supabase in sync. */
+/** Keeps IndexedDB and Appwrite in sync. */
 export function SyncProvider() {
   const { user, configured, localMode } = useAuth();
   const [state, setState] = useState(getSyncState());
-  const clientRef = useRef(getSupabaseBrowserClient());
+  const sdkRef = useRef(getAppwrite());
   const syncingRef = useRef(false);
 
   useEffect(() => {
@@ -28,12 +28,12 @@ export function SyncProvider() {
   }, []);
 
   const sync = useCallback(async () => {
-    const client = clientRef.current;
-    if (!client || !user || localMode || syncingRef.current) return;
+    const sdk = sdkRef.current;
+    if (!sdk || !user || localMode || syncingRef.current) return;
     if (typeof navigator !== "undefined" && !navigator.onLine) return;
     syncingRef.current = true;
     try {
-      await runSync(client, user.id);
+      await runSync(sdk.tables, sdk.databaseId, user.id);
     } finally {
       syncingRef.current = false;
     }
@@ -70,13 +70,22 @@ export function SyncProvider() {
     return () => window.clearInterval(interval);
   }, [user, localMode, state.pendingCount, sync]);
 
-  // Refresh the pending badge when data changes locally
+  // Refresh the pending badge when data changes locally, then push shortly
+  // afterwards so the cloud copy stays current without waiting for the timer.
   useEffect(() => {
+    let timer: number | undefined;
     const unsubscribe = onDataChange(() => {
       void refreshPendingCount();
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        void sync();
+      }, 1200);
     });
-    return unsubscribe;
-  }, []);
+    return () => {
+      unsubscribe();
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [sync]);
 
   return null;
 }
@@ -100,9 +109,9 @@ export function useSync() {
   }, []);
 
   const syncNow = useCallback(async () => {
-    const client = getSupabaseBrowserClient();
-    if (!client || !user) return;
-    const result = await runSync(client, user.id);
+    const sdk = getAppwrite();
+    if (!sdk || !user) return;
+    const result = await runSync(sdk.tables, sdk.databaseId, user.id);
     setReport(result);
   }, [user]);
 

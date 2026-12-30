@@ -2,6 +2,7 @@ import { getDB, type LocalRecord } from "@/lib/offline/db";
 import { calculateInvoiceTotals, balanceOf } from "@/lib/invoices/calculate";
 import { statusAfterPayment } from "@/lib/invoices/status";
 import { formatInvoiceNumber, invoiceYear, sequenceFromNumber } from "@/lib/invoices/numbering";
+import { allocateRemoteNumber, sequenceRowId } from "@/lib/appwrite/numbering";
 import { defaultProfile, defaultSettings } from "@/lib/constants";
 import { nowISO, todayISO } from "@/lib/utils/dates";
 import { roundMoney, toNumber } from "@/lib/utils/money";
@@ -252,10 +253,14 @@ async function findSequence(
 ): Promise<LocalRecord<InvoiceSequence> | undefined> {
   const db = await getDB();
   const rows = (await db.getAllFromIndex("sequences", "by-user", userId)) as LocalRecord<InvoiceSequence>[];
-  return rows.find(
+  const matches = rows.filter(
     (row) =>
       !row.deleted_at && row.year === year && row.prefix.toUpperCase() === prefix.toUpperCase(),
   );
+  if (matches.length === 0) return undefined;
+  // Rows created before the Appwrite migration may carry a random id.
+  const canonical = sequenceRowId(year, prefix);
+  return matches.find((row) => row.id === canonical) ?? matches[0];
 }
 
 /**
@@ -263,8 +268,8 @@ async function findSequence(
  * the sequence only moves forward, even if an invoice is deleted or cancelled.
  *
  * Numbers are allocated locally (so they work offline) and reconciled with the
- * server sequence during sync, which reassigns the number if two devices ever
- * produce the same one.
+ * server counter whenever the app is online, which reassigns a draft's number
+ * if two devices ever produce the same one.
  */
 export async function reserveInvoiceNumber(
   userId: string,
@@ -290,30 +295,31 @@ export async function reserveInvoiceNumber(
   const lastNumber = Math.max(existing?.last_number ?? 0, floor);
   const next = lastNumber + 1;
 
-  // While online with a configured Supabase project, the server sequence is
-  // authoritative. `p_min` protects numbers already used on this device.
+  // While online with a configured Appwrite project, the server counter is
+  // authoritative: it hands out each sequence number exactly once. `min`
+  // protects numbers already used on this device while offline.
   if (typeof navigator !== "undefined" && navigator.onLine) {
     try {
-      const client = (await import("@/lib/supabase/client")).getSupabaseBrowserClient();
-      if (client) {
-        const { data } = await client.rpc("allocate_invoice_number", {
-          p_prefix: prefix,
-          p_year: year,
-          p_format: settings.invoice_number_format,
-          p_min: lastNumber,
+      const sdk = (await import("@/lib/appwrite/client")).getAppwrite();
+      if (sdk) {
+        const allocated = await allocateRemoteNumber(sdk.tables, sdk.databaseId, userId, {
+          prefix,
+          year,
+          format: settings.invoice_number_format,
+          min: lastNumber,
         });
-        if (data && typeof data === "string") {
-          await syncSequenceFromNumber(userId, data, year, prefix);
-          return data;
+        if (allocated) {
+          await syncSequenceFromNumber(userId, allocated.number, year, prefix);
+          return allocated.number;
         }
       }
     } catch {
-      // Offline, unauthenticated or migrations missing: fall back to local.
+      // Offline, signed out or tables missing: fall back to the local counter.
     }
   }
 
   const record: LocalRecord<InvoiceSequence> = {
-    id: existing?.id ?? uuid(),
+    id: existing?.id ?? sequenceRowId(year, prefix),
     user_id: userId,
     year,
     prefix,
@@ -340,7 +346,7 @@ export async function syncSequenceFromNumber(
   const existing = await findSequence(userId, year, prefix);
   if (used <= (existing?.last_number ?? 0)) return;
   await db.put("sequences", {
-    id: existing?.id ?? uuid(),
+    id: existing?.id ?? sequenceRowId(year, prefix),
     user_id: userId,
     year,
     prefix: prefix.toUpperCase(),
@@ -938,7 +944,7 @@ export async function listInvoiceEmailLogs(invoiceId: string): Promise<EmailLog[
 /* -------------------------------------------------------------------------- */
 
 /**
- * Reassigns records created in local mode to a real Supabase user so that
+ * Reassigns records created in local mode to a real Appwrite user so that
  * nothing is lost when cloud sync is enabled for the first time.
  */
 export async function adoptLocalRecords(fromUserId: string, toUserId: string): Promise<number> {

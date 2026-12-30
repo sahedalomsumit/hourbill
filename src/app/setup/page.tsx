@@ -8,11 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { Logo } from "@/components/ui/logo";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { SUPABASE_CONFIGURED } from "@/lib/constants";
+import { getAppwrite } from "@/lib/appwrite/client";
+import { APPWRITE_CONFIGURED } from "@/lib/constants";
+import { useAuth } from "@/components/providers/auth-provider";
 
 export default function SetupPage() {
   const router = useRouter();
+  const { refresh } = useAuth();
   const [form, setForm] = useState({ fullName: "", email: "", password: "", secret: "" });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,9 +39,10 @@ export default function SetupPage() {
         return;
       }
       setDone(true);
-      const client = getSupabaseBrowserClient();
-      if (client) {
-        await client.auth.signInWithPassword({ email: form.email, password: form.password });
+      const sdk = getAppwrite();
+      if (sdk) {
+        await sdk.account.createEmailPasswordSession(form.email.trim(), form.password);
+        await refresh();
         router.replace("/dashboard");
         router.refresh();
       }
@@ -65,10 +68,10 @@ export default function SetupPage() {
           </p>
         </div>
 
-        {!SUPABASE_CONFIGURED ? (
+        {!APPWRITE_CONFIGURED ? (
           <div className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm text-muted-foreground">
-            Supabase is not configured yet. Add your project URL and anon key to{" "}
-            <code>.env.local</code>, run the SQL migrations, then reload this page.
+            Appwrite is not configured yet. Add your endpoint, project ID and API key to{" "}
+            <code>.env.local</code>, run <code>npm run appwrite:setup</code>, then reload this page.
           </div>
         ) : null}
 
@@ -110,7 +113,7 @@ export default function SetupPage() {
             >
               <Input id="secret" type="password" required value={form.secret} onChange={update("secret")} />
             </Field>
-            <Button type="submit" className="w-full" loading={loading} disabled={!SUPABASE_CONFIGURED}>
+            <Button type="submit" className="w-full" loading={loading} disabled={!APPWRITE_CONFIGURED}>
               Create owner account
             </Button>
           </form>

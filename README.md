@@ -2,463 +2,316 @@
 
 **Invoices Made Simple.**
 
-A private, offline-first invoice management workspace for a freelance business. Create invoices, manage clients, track payments, send branded PDF invoices by email, and keep your finances organized — even without an internet connection.
+A private, single-owner invoice workspace for a freelance web design and development business.
+Create invoices, track payments, export professional PDFs, email them to clients, and keep working
+when the network drops — every change is saved on the device first and synced to Appwrite when a
+connection is available.
 
-<p align="center">
-  <img src="public/icons/icon.svg" width="72" alt="Invoices Master logo" />
-</p>
+Built with Next.js 15 (App Router), TypeScript, Tailwind CSS, shadcn/Radix primitives,
+React Hook Form + Zod, IndexedDB (`idb`), `pdf-lib`, Appwrite (Auth, TablesDB, Storage) and Resend.
 
 ---
 
-## Table of contents
+## Contents
 
 1. [What it does](#what-it-does)
-2. [Technology](#technology)
-3. [How it works](#how-it-works)
-4. [Project structure](#project-structure)
-5. [Quick start (local mode)](#quick-start-local-mode)
-6. [Supabase setup](#supabase-setup)
-7. [Owner account and login](#owner-account-and-login)
-8. [Environment variables](#environment-variables)
-9. [Resend email setup](#resend-email-setup)
-10. [Offline behaviour](#offline-behaviour)
-11. [Invoice rules and financial logic](#invoice-rules-and-financial-logic)
-12. [Testing](#testing)
-13. [GitHub and Netlify deployment](#github-and-netlify-deployment)
-14. [Custom domain](#custom-domain)
-15. [Backups and data ownership](#backups-and-data-ownership)
-16. [Troubleshooting](#troubleshooting)
-17. [Security notes](#security-notes)
+2. [Architecture](#architecture)
+3. [Quick start](#quick-start)
+4. [Appwrite setup](#appwrite-setup)
+5. [Environment variables](#environment-variables)
+6. [Owner account](#owner-account)
+7. [Email (optional)](#email-optional)
+8. [Deployment](#deployment)
+9. [Offline behaviour](#offline-behaviour)
+10. [Security model](#security-model)
+11. [Invoice numbering](#invoice-numbering)
+12. [Scripts](#scripts)
+13. [Troubleshooting](#troubleshooting)
+14. [Known limitations](#known-limitations)
 
 ---
 
 ## What it does
 
-| Area | Capabilities |
+| Area | Highlights |
 | --- | --- |
-| **Dashboard** | 8 live KPI cards, monthly and yearly revenue charts, invoice status distribution, revenue by client, paid vs unpaid, recent invoices/payments/clients/emails, quick actions. |
-| **Invoices** | Sequential numbering (`INV-2026-001`), line items, quantities, units, per-line VAT, discounts (% or fixed), multiple currencies, five VAT treatments, drafts, issue/cancel/archive/duplicate, payment tracking, PDF generation, printing, emailing. |
-| **Clients** | Full billing profile, contact details, VAT number, notes, invoice and payment history, lifetime value, outstanding balance, archive (safe) and guarded delete. |
-| **Payments** | Full and partial payments, several payments per invoice, bank transfer / cash / PayPal / Wise / other, references and notes, automatic balance and status updates. |
-| **Reports** | Date-range, client, status and currency filters, invoiced vs collected totals, revenue by service, payment history, invoice register, CSV export and printable reports. |
-| **Settings** | Personal and business profile, logo upload, invoice numbering, VAT defaults, payment/bank details, email templates, theme, backup, sample data and sync tools. |
-| **Offline** | IndexedDB-first data, installable PWA, offline invoice creation, offline PDF generation, automatic sync with conflict review. |
-| **Security** | Supabase Auth (single owner), Row Level Security on every table, private PDF storage, server-only secrets, no public registration. |
+| Dashboard | Invoiced, collected, outstanding, overdue, client count, revenue this month and year, revenue chart, status breakdown, top clients, quick actions |
+| Invoices | Draft → Sent → Partially paid → Paid, with overdue derived from the due date; line items with per-line VAT, percentage or fixed discounts, five VAT treatments, nine currencies, duplicate, cancel, archive, payment history |
+| Clients | Full billing profile, invoice history, lifetime value, outstanding balance, archive, guarded delete |
+| Payments | Partial and full payments, five methods, automatic balance and status recalculation |
+| Reports | Date/client/status/currency filters, invoiced vs collected, revenue by service, payment register, CSV export, print layout |
+| PDF | A4 invoices with embedded Montserrat, generated in the browser (works offline) or on the server (for email attachments) |
+| Email | Branded HTML email with the PDF attached, delivery log, Resend webhook for delivery/bounce updates |
+| Settings | Profile and business details, logo, numbering, bank details, email templates, appearance, CSV backup, sample data, sync tools |
 
-The brand palette is exactly:
-
-| Token | Colour | Hex |
-| --- | --- | --- |
-| Turquoise Blue | primary | `#71C9CE` |
-| Light Turquoise | secondary | `#A6E3E9` |
-| Pale Aqua | highlight | `#CBF1F5` |
-| Ice Blue | background accent | `#E3FDFD` |
-
-Montserrat is the only typeface in the app and is embedded in generated PDFs. Dark mode is the default for first-time visitors; Light and System are available in the header and in **Settings → Appearance**.
+Issued invoices are never silently rewritten: cancelling stores a cancellation record, and drafts are
+excluded from revenue totals until they are issued.
 
 ---
 
-## Technology
-
-- **Next.js 15 (App Router)** + React 19 + TypeScript
-- **Tailwind CSS** + shadcn/ui-style primitives (Radix UI) + Lucide icons
-- **React Hook Form** + **Zod**
-- **Supabase**: PostgreSQL, Auth, Storage, Row Level Security
-- **IndexedDB (idb)** + custom Service Worker for offline-first data
-- **pdf-lib** with embedded Montserrat for PDFs (runs in the browser _and_ on the server)
-- **Resend** for invoice emails (React-free HTML template)
-- **Recharts** for charts
-- **Vitest** + **Playwright** for tests
-- **Netlify** with the official Next.js runtime for hosting
-
-> Deployment targets GitHub + Netlify only. There is no Vercel configuration anywhere in this repository.
-
----
-
-## How it works
+## Architecture
 
 ```
-┌────────────────────────────── Browser ──────────────────────────────┐
-│  React UI                                                           │
-│     │  read / write                                                  │
-│     ▼                                                               │
-│  IndexedDB (clients, invoices, items, payments, settings, outbox)   │
-│     │  background sync (startup, reconnect, every 60s, manual)       │
-└─────┼───────────────────────────────────────────────────────────────┘
-      ▼
- Supabase Postgres (RLS)  ← →  Storage (private PDFs)  ← →  Resend (email)
+┌─────────────────────────── browser ────────────────────────────┐
+│  React UI ──► IndexedDB (source of truth) ──► outbox           │
+│                    ▲                            │              │
+│                    │                            ▼              │
+│              pull / merge                 push (Appwrite SDK)  │
+└────────────────────┼────────────────────────────┼──────────────┘
+                     │                            │
+              ┌──────▼────────────────────────────▼──────┐
+              │  Appwrite: Auth · TablesDB · Storage     │
+              └──────▲────────────────────────────▲──────┘
+                     │                            │
+      Next.js route handlers (JWT verify)   Resend (outbound email)
 ```
 
-- **Local first.** Every read and write goes through IndexedDB, which is why the whole app works offline and feels instant.
-- **Sync queue.** Each change is written locally and appended to an `outbox` store. When the browser is online and a Supabase session exists, the queue is pushed and the remote tables are pulled back.
-- **Idempotent.** Records use UUIDs generated on the device, and upserts are keyed by `id`, so retries never duplicate invoices.
-- **Conflicts are explicit.** If a record changed both locally and remotely, the local copy is kept and a conflict entry is created; nothing is silently overwritten. Resolve it in the sync panel or **Settings → Data & sync**.
-- **Server-side work** handles secrets: PDF rendering for email attachments, Resend calls, storage uploads and the webhook. API routes verify the Supabase session and rely on RLS.
-
-### Local mode
-
-If Supabase environment variables are missing, the app runs as a **single-user local workspace**: data stays in this browser, login is replaced by a local workspace entry point, and email/cloud storage are disabled. This makes the project runnable immediately for evaluation. Configure Supabase to enable real authentication, sync and email.
+* **IndexedDB is the read/write source.** Every screen queries it, so the app is instant and works
+  with no connection.
+* **A durable outbox** records each change. It is flushed on load, 1.2 s after a local change, when
+  the browser reconnects and every 60 s while anything is pending.
+* **Pulls** page through each table and merge by `version`; overlapping edits are recorded as
+  conflicts for you to resolve explicitly (keep mine / take theirs).
+* **Appwrite row IDs are the local IDs**, so pushes are idempotent: re-running a failed push updates
+  the same row instead of creating a duplicate.
 
 ---
 
-## Project structure
-
-```text
-invoicesmaster/
-├── public/
-│   ├── fonts/                 # Montserrat TTFs embedded in PDFs
-│   ├── icons/                 # PWA + favicon icons
-│   ├── manifest.webmanifest   # installable PWA manifest
-│   └── sw.js                  # service worker (app shell caching)
-├── scripts/
-│   ├── check-env.mjs          # friendly setup notice after install
-│   └── generate-icons.mjs     # regenerates PWA icons from the SVG mark
-├── src/
-│   ├── app/
-│   │   ├── (app)/             # authenticated shell: dashboard, invoices, clients,
-│   │   │                      # payments, reports, settings
-│   │   ├── api/               # PDF, email, setup and Resend webhook routes
-│   │   ├── auth/callback/     # Supabase PKCE callback
-│   │   ├── login/ …           # login, forgot/reset password, setup
-│   │   ├── offline/           # offline fallback page
-│   │   ├── globals.css        # design tokens, light/dark themes, print styles
-│   │   └── layout.tsx         # Montserrat, metadata, providers
-│   ├── components/
-│   │   ├── dashboard/         # stat cards, charts, activity, quick actions
-│   │   ├── invoices/          # form, document preview, email dialog
-│   │   ├── clients/           # client form
-│   │   ├── payments/          # payment form
-│   │   ├── layout/            # sidebar, topbar, theme toggle, sync indicator
-│   │   ├── settings/          # settings forms
-│   │   ├── providers/         # theme, auth, sync, service worker, guard
-│   │   └── ui/                # buttons, dialogs, tables, inputs, badge…
-│   ├── hooks/                 # local query, online status
-│   ├── lib/
-│   │   ├── offline/           # IndexedDB, repositories, sync engine
-│   │   ├── invoices/          # calculation, numbering, status rules
-│   │   ├── pdf/               # invoice PDF renderer + browser/server fonts
-│   │   ├── email/             # template and Resend client
-│   │   ├── supabase/          # browser, server and admin clients, queries
-│   │   ├── reports/           # aggregations
-│   │   ├── utils/             # money, dates, CSV, images, cn
-│   │   ├── constants.ts       # app identity and defaults
-│   │   └── sample-data.ts     # optional demo data (never automatic)
-│   ├── schemas/               # Zod validation schemas
-│   ├── types/                 # domain types
-│   └── middleware.ts          # server-side route protection
-├── supabase/migrations/       # 0001_init.sql, 0002_storage.sql
-├── tests/                     # unit tests + Playwright e2e
-├── .env.example
-├── netlify.toml
-└── README.md
-```
-
----
-
-## Quick start (local mode)
-
-Requirements: **Node.js 22+** and npm.
+## Quick start
 
 ```bash
-npm install
-npm run dev
+npm install            # also prints a setup notice if Appwrite is not configured
+cp .env.example .env.local
+# fill in the Appwrite values (see below)
+npm run appwrite:setup # creates the database, tables, indexes and storage bucket
+npm run dev            # http://localhost:3000
 ```
 
-Open <http://localhost:3000>. With no environment variables you will see the login screen with a **Local mode is active** notice. Choose **Open my workspace** — everything is stored in this browser's IndexedDB.
-
-Useful commands:
-
-```bash
-npm run dev        # development
-npm run build      # production build
-npm run start      # run the production build
-npm run typecheck  # TypeScript
-npm run lint       # ESLint
-npm test           # unit tests (Vitest)
-npm run test:e2e   # Playwright end-to-end tests
-npm run icons      # regenerate PWA icons
-```
-
-To try the interface with realistic content: **Settings → Data & sync → Load sample data**. Sample records are ordinary data and can be edited or deleted; the dashboard stays empty until records actually exist.
+Without Appwrite credentials the app still runs, in **local mode**: data lives in that browser only,
+and login, email and cloud storage are disabled. Local mode is for evaluation — it is not a backup.
 
 ---
 
-## Supabase setup
+## Appwrite setup
 
-1. Create a project at <https://supabase.com> (free tier is enough).
-2. Open **SQL Editor** and run the migrations in order:
-   - [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql)
-   - [`supabase/migrations/0002_storage.sql`](supabase/migrations/0002_storage.sql)
-
-   Or, with the Supabase CLI:
+1. **Create a project** at [cloud.appwrite.io](https://cloud.appwrite.io) in the region closest to
+   you (this project uses `fra` / Frankfurt).
+2. **Create an API key**: Console → *API keys* → *Create API key*, select all scopes. Copy the secret
+   into `APPWRITE_API_KEY`. It is a server-only secret — never expose it to the browser.
+3. **Provision the schema**:
 
    ```bash
-   supabase link --project-ref <your-project-ref>
-   supabase db push
+   npm run appwrite:setup
    ```
 
-   The migration creates:
-   - `profiles`, `user_settings`, `clients`, `invoices`, `invoice_items`, `payments`,
-     `email_logs`, `invoice_number_sequences`, `sync_metadata`, `audit_logs`
-   - UUID primary keys, foreign keys, check constraints, indexes, unique invoice numbers
-   - RLS enabled **and forced** on every table, with owner-only policies
-   - The atomic `allocate_invoice_number(prefix, year, format)` function
-   - An audit trigger that records every invoice/item/payment change
-   - Triggers that protect issued invoices (numbers cannot change, non-drafts cannot be deleted)
-   - A private `invoice-pdfs` storage bucket with owner-only policies
-   - A trigger that creates a profile and settings row for each new user
+   This creates the `invoicesmaster` database, eight tables (`profiles`, `user_settings`, `clients`,
+   `invoices`, `invoice_items`, `payments`, `email_logs`, `invoice_sequences`), their columns and
+   indexes — including a **unique index on `invoice_number`** — and the private `invoice-pdfs` bucket.
+   It is idempotent: running it again only adds what is missing.
+4. **Register the web app**: Console → *Apps* → *Add app* → *Web* → *Next.js*, and add one entry per
+   hostname that will use the app (`localhost` for development, your production domain). Appwrite
+   only accepts browser requests from registered hostnames.
+5. **Create the owner account** (see below).
 
-3. Copy the project URL and anon/publishable key from **Project Settings → API** into `.env.local`:
-
-   ```env
-   NEXT_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
-   NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_xxx   # or the legacy anon key
-   SUPABASE_SERVICE_ROLE_KEY=eyJ...                   # server only
-   SETUP_SECRET=<a long random string>
-   ```
-
-4. **Disable public registration**: Authentication → Sign In / Providers → Email → turn **off** “Allow new users to sign up”. Only the owner account created below can exist.
-5. Authentication → URL Configuration:
-   - Site URL: `http://localhost:3000` (and your Netlify URL later)
-   - Redirect URLs: `http://localhost:3000/auth/callback`, `https://your-site.netlify.app/auth/callback`
-6. Restart `npm run dev`.
-
----
-
-## Owner account and login
-
-Public sign-up is disabled in the app and should be disabled in Supabase. Create the single owner account once:
-
-1. Set `SETUP_SECRET` in `.env.local` (and later in Netlify).
-2. Open `/setup`, enter your email, a strong password and the setup secret.
-3. The server uses the service-role key to create the confirmed user, and only while **no user exists**. After that the endpoint refuses to create more accounts.
-4. Sign in at `/login`.
-
-Password reset is available at `/forgot-password`; the email link returns through `/auth/callback` to `/reset-password`.
-
-> After creating your account you can remove `SETUP_SECRET` from production to disable `/setup` completely.
+> Region note: the endpoint in `.env.local` must match the project region, e.g.
+> `https://fra.cloud.appwrite.io/v1`.
 
 ---
 
 ## Environment variables
 
-| Variable | Where | Purpose |
-| --- | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | public | Supabase project URL. Safe to expose. |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | public | Publishable/anon key. Safe **only because RLS is enabled**. |
-| `SUPABASE_SERVICE_ROLE_KEY` | **server only** | Bypasses RLS. Used by one-time setup and the Resend webhook. Never expose it to the browser. |
-| `SETUP_SECRET` | **server only** | Enables the one-time `/setup` endpoint. |
-| `RESEND_API_KEY` | **server only** | Sends invoice emails. |
-| `RESEND_FROM_EMAIL` | **server only** | Verified sender, e.g. `Invoices <invoices@yourdomain.com>`. |
-| `RESEND_WEBHOOK_SECRET` | **server only** | Optional; verifies delivery webhooks (Svix signature). |
-| `NEXT_PUBLIC_APP_URL` | public | Public base URL used for links (no trailing slash). |
+Copy `.env.example` to `.env.local` for local runs, and add the same keys to your hosting provider.
 
-Never commit `.env.local` or real credentials. `.gitignore` excludes all `.env*` files except `.env.example`.
+| Variable | Scope | Purpose |
+| --- | --- | --- |
+| `NEXT_PUBLIC_APP_URL` | public | Absolute site URL used in emails |
+| `NEXT_PUBLIC_APPWRITE_ENDPOINT` | public | `https://fra.cloud.appwrite.io/v1` |
+| `NEXT_PUBLIC_APPWRITE_PROJECT_ID` | public | Appwrite project ID |
+| `NEXT_PUBLIC_APPWRITE_DATABASE_ID` | public | Defaults to `invoicesmaster` |
+| `NEXT_PUBLIC_APPWRITE_BUCKET_ID` | public | Defaults to `invoice-pdfs` |
+| `APPWRITE_API_KEY` | **server only** | Used by `/api/setup` and the Resend webhook |
+| `SETUP_SECRET` | **server only** | Guards one-time owner creation; remove once the account exists |
+| `RESEND_API_KEY` | **server only** | Sends invoice emails |
+| `RESEND_FROM_EMAIL` | **server only** | Verified sender, e.g. `Invoices Master <invoices@your-domain>`. Falls back to `RESEND_FROM` |
+| `RESEND_WEBHOOK_SECRET` | **server only** | Enables Svix signature verification on the webhook |
+
+Anything without the `NEXT_PUBLIC_` prefix is read only inside route handlers and never ships to the
+browser.
 
 ---
 
-## Resend email setup
+## Owner account
 
-1. Create an account at <https://resend.com> and add your sending domain.
-2. Add the DNS records Resend gives you (SPF, DKIM, and DMARC recommended), then wait for verification.
-3. Create an API key with sending permission.
-4. Set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` (must use the verified domain).
-5. Optional but recommended: add a webhook pointing to `https://your-site.netlify.app/api/webhooks/resend` for the events `email.sent`, `email.delivered`, `email.bounced` and `email.complained`, then set `RESEND_WEBHOOK_SECRET` to the signing secret so the endpoint verifies signatures.
+1. Open `/setup`.
+2. Enter your name, email, a password of at least 10 characters, and the `SETUP_SECRET` value.
+3. `/api/setup` creates the single Appwrite user, seeds the profile and settings rows, and then
+   **narrows every table's create permission to that user ID** — so even an account created directly
+   in the Appwrite console cannot write workspace data.
+4. You are signed in automatically.
+5. Delete `SETUP_SECRET` from the environment. The endpoint refuses to run once a user exists, and
+   without the secret it stays disabled.
 
-Behaviour and limits:
+There is no public sign-up anywhere in the application.
 
-- Emails are only sent while online with a valid Supabase session; the PDF is generated **on the server** from the database and attached.
-- A success response means Resend **accepted** the message; delivery status arrives later via the webhook and is shown in the invoice’s email history.
-- The PDF is uploaded to the private `invoice-pdfs` bucket (`<user-id>/<invoice-id>/<number>.pdf`). There are no public URLs.
-- The default subject and message are editable in **Settings → Email**; placeholders such as `{{client_name}}`, `{{invoice_number}}`, `{{total}}` are replaced automatically.
+---
+
+## Email (optional)
+
+1. Verify a sending domain in [Resend](https://resend.com).
+2. Set `RESEND_API_KEY` and `RESEND_FROM_EMAIL`.
+3. Optionally add a webhook pointing at `https://your-domain/api/webhooks/resend` with the events
+   `email.sent`, `email.delivered`, `email.bounced`, `email.failed`, and store the signing secret in
+   `RESEND_WEBHOOK_SECRET`.
+
+Sending an invoice generates the PDF on the server, attaches it, stores a private copy in the
+`invoice-pdfs` bucket, marks the invoice as sent and writes an entry to the email history. A failed
+storage upload never blocks a sent email.
+
+### Password reset emails
+
+Appwrite sends verification and recovery emails through an SMTP provider you configure in
+Messaging → Providers → Email. Resend works: host `smtp.resend.com`, port `465`, user `resend`,
+password = your Resend API key. Until that is configured, use the Appwrite console to set a new
+password.
+
+---
+
+## Deployment
+
+The repository is a standard Next.js app: connect it to a Git host, provide the environment
+variables, and deploy.
+
+### Appwrite Sites (GitHub)
+
+1. Push the repository to GitHub.
+2. Appwrite Console → *Sites* → *Import from Git* → choose the repository and branch.
+3. Framework: **Next.js**. Install command `npm install`, build command `npm run build`.
+4. Add the environment variables from the table above (including `APPWRITE_API_KEY` and
+   `SETUP_SECRET`).
+5. Deploy, then add the resulting domain to **Apps → Web** in Appwrite so the browser SDK is allowed
+   to call the project.
+6. Set `NEXT_PUBLIC_APP_URL` to the deployed URL and redeploy.
+
+Every push to the connected branch redeploys automatically.
+
+### Any Node host
+
+The app is a normal Next.js server (Node 22). Any host that runs `npm run build` + `npm start` and
+lets you set environment variables works. Required build-time values: the `NEXT_PUBLIC_*` keys.
+Required runtime values: `APPWRITE_API_KEY`, `SETUP_SECRET`, and the Resend keys if email is enabled.
+
+### Post-deploy checklist
+
+- [ ] `/setup` created the owner account (or returns "already exists")
+- [ ] `SETUP_SECRET` removed from the environment
+- [ ] The production hostname is registered under Appwrite → Apps → Web
+- [ ] Sign in, create a client and an invoice, then confirm rows appear in Appwrite → Databases
+- [ ] Reload in a private window: the invoice is pulled back from Appwrite
+- [ ] PDF download and "Save PDF to cloud" both succeed
+- [ ] Email the invoice to yourself (if Resend is configured)
 
 ---
 
 ## Offline behaviour
 
-**What works offline**
-
-- Opening previously visited pages (app shell cached by the service worker)
-- Viewing cached dashboard, clients, invoices, payments and settings
-- Creating and editing draft invoices, including clients, line items and totals
-- Viewing invoice details for invoices whose page was cached
-- Downloading/printing PDFs after the fonts have been cached once
-- CSV exports and JSON backups
-
-**What needs a connection**
-
-- Signing in and syncing with Supabase
-- Sending email
-- Saving PDFs to Supabase Storage
-- Opening a page that was never visited before (you will see the offline screen)
-
-**How sync behaves**
-
-- Runs automatically at startup, when the connection returns, every 60 seconds while changes are pending, and manually from the status pill.
-- Each record carries a `version` and `updated_at`. If the same record changed on two devices, the local copy is preserved and a **conflict** is logged instead of overwriting financial data.
-- Resolve conflicts with **Keep my version** / **Use server version** in the sync panel or Settings → Data & sync.
-- Invoice numbers created offline are allocated locally, then reconciled with the server sequence. Drafts can be renumbered if two devices picked the same number; issued invoices are never silently renumbered — the sync reports the problem instead.
-
-**Installing the PWA**
-
-Open the site in Chrome/Edge → install icon in the address bar, or “Add to Home screen” on Android. The manifest provides a standalone window, icons and shortcuts to new invoice, invoices and clients.
-
-Background Sync API support is not universal; the app prefers startup/visibility/reconnect/manual synchronization, which is reliable everywhere.
+* The service worker precaches the app shell, icons and the Montserrat fonts, so PDF generation also
+  works offline after the first visit.
+* Creating, editing and deleting work offline; changes queue in the outbox with a visible "N pending"
+  indicator.
+* Reconnecting flushes the queue. Nothing is lost if the tab is closed first — the outbox lives in
+  IndexedDB.
+* A service worker is registered **in production builds only**, so development is never served from a
+  stale cache.
+* Signed-out caches are purged on sign-out so authenticated HTML is never left behind.
 
 ---
 
-## Invoice rules and financial logic
+## Security model
 
-- **Drafts are not revenue.** Summary cards, reports and charts only count issued invoices (sent, partially paid, paid). Drafts are visible in invoice lists but excluded from invoiced totals.
-- **Overdue is derived**, never stored: an issued invoice with an unpaid balance past its due date is overdue automatically.
-- **Money is calculated in integer cents** and rounded half-up to two decimals. Discounts are allocated proportionally across lines so VAT stays auditable.
-- **VAT is never assumed.** Default rate is 0%. Each line carries its own rate, and each invoice has a tax treatment: standard, zero-rated, exempt, reverse charge or outside scope. Zero-VAT treatments produce no tax.
-- **Numbering** follows `{prefix}-{year}-{seq:3}` by default (configurable). The sequence only moves forward; cancelled or deleted numbers are never reused. The database enforces `unique (user_id, invoice_number)`.
-- **Issued invoices are protected.** The UI locks financial edits, and database triggers prevent changing an issued invoice number or deleting non-draft invoices. Corrections are done by cancelling the invoice (a cancellation record with timestamp is kept) and creating a replacement or a duplicate.
-- **Payments** can be partial or multiple. Deleting a payment restores the invoice balance; every financial change is written to `audit_logs` by database triggers.
-- **Multi-currency** is supported per invoice; reports can be filtered by currency. No FX conversion is applied.
-
----
-
-## Testing
-
-```bash
-npm run typecheck   # TypeScript, zero errors expected
-npm run lint        # ESLint
-npm test            # 37 unit tests
-npm run test:e2e    # Playwright: local mode, offline creation, PDF, settings
-npm run build       # production build
-```
-
-Unit tests cover:
-
-- Invoice maths: fractional quantities, rounding, percentage/fixed discounts, discount allocation, multi-rate VAT, reverse charge, balances
-- Invoice numbering: formatting, padding, prefix handling, sequence extraction
-- Status rules: overdue derivation, partial payments, drafts excluded from revenue
-- Email template placeholders and HTML escaping
-- Report aggregation, CSV escaping
-- PDF rendering: real Montserrat embedding, multi-page documents, cancellation watermark, safe file names
-
-Playwright runs against a production build in local mode and verifies:
-
-- Sign-in/workspace entry, client creation, invoice creation with live totals, sequential numbering
-- **PDF download generated fully in the browser**
-- Dashboard reflecting real records and persistence after reload
-- **Offline**: create an invoice with the network disabled, reopen the app offline and find it again
-- Theme default (dark), theme persistence and profile persistence
-
-Run `npx playwright install chromium` once before the e2e suite.
+* **Per-row permissions.** Every row is created with
+  `read/update/delete("user:<ownerId>")`. Appwrite enforces those rules on every request, so another
+  account — even one that exists in the project — sees nothing.
+* **Creation rights.** Table-level create permission is narrowed to the owner after setup, so a stray
+  account cannot insert rows at all.
+* **Route handlers** verify a short-lived JWT (`Authorization: Bearer …`) minted by the browser, then
+  use a client bound to that JWT. Appwrite's permission checks apply inside the handler too — the
+  server never gains broader access than the user.
+* **The API key stays server-side.** It is only used by `/api/setup` and the Resend webhook.
+* **No sign-up UI, no anonymous access, no public file URLs.** PDFs live in a private bucket with
+  per-file permissions.
+* **Route protection** happens in the client guard plus the JWT checks in every route handler.
+  Server-rendered HTML contains no workspace data — pages are shells filled from IndexedDB — so a
+  direct request to a protected URL yields nothing.
 
 ---
 
-## GitHub and Netlify deployment
+## Invoice numbering
 
-### 1. Push to GitHub
+Format tokens: `{prefix}`, `{year}`, `{seq}`, `{seq:3}` (zero-padded). Default `{prefix}-{year}-{seq:3}`.
 
-```bash
-git init
-git add .
-git commit -m "Invoices Master — offline-first invoice management"
-git branch -M main
-git remote add origin https://github.com/<you>/invoicesmaster.git
-git push -u origin main
-```
-
-Check that `.env.local` is **not** committed. Only `.env.example` belongs in Git.
-
-### 2. Connect Netlify
-
-1. Go to <https://app.netlify.com> → **Add new project** → **Import an existing project**.
-2. Choose GitHub and select the repository.
-3. Netlify detects Next.js. Confirm:
-   - Build command: `npm run build`
-   - Publish directory: `.next`
-   - Node version: 22 (also set in `netlify.toml`)
-4. The official **@netlify/plugin-nextjs** runtime is declared in `netlify.toml`; it enables App Router SSR, API routes, middleware and image handling.
-
-### 3. Environment variables
-
-Add the same variables from `.env.example` in **Site configuration → Environment variables**:
-
-```
-NEXT_PUBLIC_SUPABASE_URL
-NEXT_PUBLIC_SUPABASE_ANON_KEY
-SUPABASE_SERVICE_ROLE_KEY
-SETUP_SECRET
-RESEND_API_KEY
-RESEND_FROM_EMAIL
-RESEND_WEBHOOK_SECRET (optional)
-NEXT_PUBLIC_APP_URL=https://your-invoice-app.netlify.app
-```
-
-### 4. Deploy
-
-Trigger a deploy. Your app will be available at `https://your-invoice-app.netlify.app`.
-
-### 5. Post-deploy checklist
-
-- Add the Netlify URL and `/auth/callback` to Supabase **URL Configuration**.
-- Create the owner account at `/setup` (then optionally remove `SETUP_SECRET`).
-- Sign in, add your business details, logo, bank details and invoice defaults.
-- Send a test invoice to yourself and confirm the PDF attachment.
-- Install the PWA and verify offline mode on your phone.
-- Confirm HTTPS (automatic on Netlify).
+* While online, the number comes from a **per-year/per-prefix counter row incremented atomically** by
+  Appwrite (`incrementRowColumn`). Two devices can never be handed the same number by the server.
+* While offline, the local counter allocates instead, using the highest number already present on the
+  device as a floor.
+* On reconnect, the local floor is pushed into the server counter, so an offline backlog is never
+  duplicated.
+* A **unique index on `invoice_number`** is the last line of defence. If a collision still happens:
+  * a **draft** is renumbered automatically and resynced;
+  * an **issued** invoice keeps its number and is reported as a conflict, so you can duplicate it and
+    issue it with a new number. Numbers are never reused, even after deleting or cancelling an
+    invoice.
 
 ---
 
-## Custom domain
+## Scripts
 
-1. In Netlify: **Domain management → Add a domain**.
-2. Add the domain and follow the DNS instructions (Netlify DNS or an `A`/`CNAME` record at your registrar).
-3. Enable **HTTPS** (Let’s Encrypt certificate is provisioned automatically).
-4. Update `NEXT_PUBLIC_APP_URL` to the custom domain and redeploy.
-5. Add `https://yourdomain.com` and `https://yourdomain.com/auth/callback` to Supabase **URL Configuration**, and update the Resend webhook URL.
-
----
-
-## Backups and data ownership
-
-- **Settings → Data & sync → JSON backup** downloads every local record as a JSON file.
-- **Export CSV** downloads clients and invoices as spreadsheets.
-- Reports can export invoice and payment registers as CSV.
-- Supabase provides its own database backups depending on your plan.
-- “Clear local data” only wipes the current browser; cloud data stays and can be pulled again on sync.
-
-Your data belongs to you: no analytics, no third-party trackers, no payment gateway.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Development server on port 3000 |
+| `npm run build` / `npm start` | Production build and server |
+| `npm run appwrite:setup` | Provision database, tables, indexes and bucket (idempotent) |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run lint` | ESLint |
+| `npm test` | Vitest unit tests (money maths, VAT, discounts, numbering, status, reports, PDF) |
+| `npm run test:e2e` | Playwright flows (needs `npx playwright install chromium`) |
+| `npm run icons` | Regenerate PWA icons from the logo |
 
 ---
 
 ## Troubleshooting
 
-| Symptom | Fix |
-| --- | --- |
-| “Local only” badge | Supabase env vars are missing or the dev server was not restarted after adding them. |
-| Login says invalid credentials | Create the owner account at `/setup` (requires `SETUP_SECRET`), or reset the password. |
-| `Database tables are missing` during sync | Run both SQL migrations in the Supabase SQL Editor. |
-| Emails fail with “not configured” | Set `RESEND_API_KEY` and `RESEND_FROM_EMAIL`; the sender must use a verified domain. |
-| Emails accepted but not received | Check the Resend dashboard for bounce/complaint events and your domain’s DNS records. |
-| Sync says “permission denied” | RLS blocked the write. Make sure you are signed in as the owner and the migrations ran completely. |
-| PDF fonts missing | `public/fonts/Montserrat-*.ttf` must exist. The PDF falls back to Helvetica if loading fails. |
-| PWA not installable | Production build over HTTPS (or localhost); service workers are disabled in `next dev`. |
-| Offline page appears | That page was never visited while online. Visit it once to cache the shell. |
-| Charts look empty right after loading | Fixed — animations are disabled so charts render immediately. |
-| Theme flashes on load | Should not happen; `next-themes` injects a blocking script. Ensure you did not remove `<Providers>`. |
+**"Appwrite tables are missing. Run `npm run appwrite:setup`."**
+The database exists but a table or column is missing. Run the script again; it adds what is absent.
+
+**Login fails with a network/permission error.**
+The hostname is not registered in Appwrite → Apps → Web, or the endpoint/project ID do not match the
+project region.
+
+**"Unauthorized" from an API route.**
+The JWT expired or the session was revoked. Reload the page; the app mints a new token automatically.
+
+**Data appears on one device but not another.**
+Wait for the sync indicator to show *Synced*, then reload. If a conflict chip appears, resolve it from
+Settings → Data & sync.
+
+**"Invoice number … is already used on another device."**
+An issued invoice collided with one issued elsewhere while offline. Duplicate the invoice and issue it
+with the new number; the original keeps its record.
+
+**Nothing renders from the cache when offline.**
+Open the app once while online so the service worker can precache the shell, and make sure you are
+running a production build — the worker is disabled in `next dev`.
 
 ---
 
-## Security notes
+## Known limitations
 
-- All secrets live in server-only environment variables.
-- Every table has RLS enabled **and forced**, with owner-only `using`/`with check` policies on `auth.uid()`.
-- The service-role key is used only by `/api/setup` (one time, guarded by `SETUP_SECRET`, refuses if any user exists) and the Resend webhook (signature verified when a secret is configured).
-- Public sign-up is disabled in the UI and should be disabled in Supabase Auth settings.
-- Middleware refreshes the session and redirects unauthenticated visitors away from app routes.
-- API routes verify the authenticated user before doing any work.
-- Invoice PDFs live in a private bucket; access policies restrict objects to the owner’s folder.
-- Security headers (`nosniff`, `SAMEORIGIN`, referrer policy, permissions policy) are set in `next.config.ts` and `netlify.toml`.
-
----
-
-Built for **Sahed Alom Sumit** — Web Designer & Developer, Helsinki, Finland.
-
-_Private workspace. Registration disabled. Invoices Made Simple._
+* **No FX conversion.** Reports total each currency separately; amounts in different currencies are
+  never converted into one number.
+* **Background Sync API is not used** (support varies). Sync runs on load, shortly after a change, on
+  reconnect and every 60 s while items are pending.
+* **Offline detail pages need a cached shell.** Creating offline returns you to the invoice list; a
+  detail page you have never visited is not in the cache.
+* **Single owner by design.** The schema, permissions and setup flow all assume exactly one user.
+* **No automated cloud integration tests.** Authentication, sync and email against a live Appwrite
+  project are verified manually (see the post-deploy checklist) because they need real credentials.

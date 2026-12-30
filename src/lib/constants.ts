@@ -111,8 +111,13 @@ export const SERVICE_SUGGESTIONS = [
 
 export const UNITS = ["hours", "days", "pieces", "projects", "licenses", "words"];
 
-/** Public Supabase configuration (safe to expose). */
-export const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-export const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-export const SUPABASE_CONFIGURED = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+/** Public Appwrite configuration (safe to expose). */
+export const APPWRITE_ENDPOINT = process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT ?? "";
+export const APPWRITE_PROJECT_ID = process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID ?? "";
+export const APPWRITE_DATABASE_ID =
+  process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID || "invoicesmaster";
+export const APPWRITE_BUCKET_ID = process.env.NEXT_PUBLIC_APPWRITE_BUCKET_ID || "invoice-pdfs";
+export const APPWRITE_CONFIGURED = Boolean(APPWRITE_ENDPOINT && APPWRITE_PROJECT_ID);
+
 export const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "";
+

@@ -1,11 +1,13 @@
 "use client";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { getDB, getMeta, setMeta, toLocal, toRemote, type LocalRecord } from "./db";
+import { Query, type TablesDB } from "appwrite";
+import { getDB, getMeta, setMeta, toLocal, type LocalRecord } from "./db";
 import { notifyChange, syncSequenceFromNumber } from "./repo";
 import { invoiceYear } from "@/lib/invoices/numbering";
 import { nowISO } from "@/lib/utils/dates";
 import { toNumber } from "@/lib/utils/money";
+import { TABLES, fromRow, ownerPermissions, toRowData } from "@/lib/appwrite/rows";
+import { allocateRemoteNumber } from "@/lib/appwrite/numbering";
 import type {
   OutboxEntry,
   SyncConflict,
@@ -14,17 +16,6 @@ import type {
 } from "@/types/db";
 
 export const SYNC_EVENT = "im:sync-status";
-
-const TABLES: Record<SyncEntity, { table: string; store: string }> = {
-  profiles: { table: "profiles", store: "profiles" },
-  user_settings: { table: "user_settings", store: "settings" },
-  clients: { table: "clients", store: "clients" },
-  invoices: { table: "invoices", store: "invoices" },
-  invoice_items: { table: "invoice_items", store: "invoice_items" },
-  payments: { table: "payments", store: "payments" },
-  email_logs: { table: "email_logs", store: "email_logs" },
-  invoice_sequences: { table: "invoice_number_sequences", store: "sequences" },
-};
 
 const PUSH_ORDER: SyncEntity[] = [
   "profiles",
@@ -44,8 +35,10 @@ const PULL_ORDER: SyncEntity[] = [
   "invoice_items",
   "payments",
   "email_logs",
+  "invoice_sequences",
 ];
 
+const PAGE_SIZE = 100;
 
 function newId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
@@ -55,6 +48,7 @@ function newId(): string {
     return v.toString(16);
   });
 }
+
 const NUMERIC_FIELDS: Record<string, string[]> = {
   invoices: [
     "discount_value",
@@ -84,6 +78,7 @@ const NUMERIC_FIELDS: Record<string, string[]> = {
     "default_payment_terms_days",
     "version",
   ],
+  invoice_sequences: ["year", "last_number", "version"],
 };
 
 /* ------------------------------ sync state -------------------------------- */
@@ -178,8 +173,14 @@ async function raiseVersion(entity: SyncEntity, id: string, patch: Record<string
 
 /* ------------------------------- push ------------------------------------ */
 
+interface PushContext {
+  tables: TablesDB;
+  databaseId: string;
+  userId: string;
+}
+
 async function renumberInvoice(
-  client: SupabaseClient,
+  ctx: PushContext,
   invoice: Record<string, unknown>,
 ): Promise<string | null> {
   const db = await getDB();
@@ -190,20 +191,48 @@ async function renumberInvoice(
   const format = String(settings?.invoice_number_format ?? "{prefix}-{year}-{seq:3}");
   const year = invoiceYear(String(invoice.issue_date ?? ""));
 
-  const { data, error } = await client.rpc("allocate_invoice_number", {
-    p_prefix: prefix,
-    p_year: year,
-    p_format: format,
-  });
-  if (error || !data) {
-    console.warn("[sync] invoice number allocation failed", error?.message);
+  try {
+    const allocated = await allocateRemoteNumber(ctx.tables, ctx.databaseId, ctx.userId, {
+      prefix,
+      year,
+      format,
+    });
+    return allocated?.number ?? null;
+  } catch (error) {
+    console.warn("[sync] invoice number allocation failed", error);
     return null;
   }
-  return String(data);
+}
+
+/** Sequence rows only ever move forward, whichever device says otherwise. */
+async function pushSequence(
+  ctx: PushContext,
+  entry: OutboxEntry,
+  record: Record<string, unknown>,
+): Promise<{ ok: boolean; error?: string }> {
+  const local = Number(record.last_number ?? 0);
+  try {
+    const remote = await ctx.tables.getRow({
+      databaseId: ctx.databaseId,
+      tableId: "invoice_sequences",
+      rowId: entry.entity_id,
+    });
+    const remoteLast = Number((remote as unknown as { last_number?: number }).last_number ?? 0);
+    if (remoteLast > local) {
+      await raiseVersion("invoice_sequences", entry.entity_id, { last_number: remoteLast });
+      await markSynced("invoice_sequences", entry.entity_id);
+      await clearOutboxEntry(entry);
+      return { ok: true };
+    }
+  } catch (error) {
+    const code = (error as { code?: number }).code;
+    if (code !== 404) return { ok: false, error: (error as Error).message };
+  }
+  return { ok: false, error: "sequence-sync" };
 }
 
 async function pushEntry(
-  client: SupabaseClient,
+  ctx: PushContext,
   entry: OutboxEntry,
 ): Promise<{ ok: boolean; error?: string; retryable?: boolean }> {
   const mapping = TABLES[entry.entity];
@@ -214,44 +243,64 @@ async function pushEntry(
     | undefined;
   if (!row) return { ok: true };
 
-  const payload = toRemote(row);
+  if (entry.entity === "invoice_sequences") {
+    const sequence = await pushSequence(ctx, entry, row);
+    if (sequence.ok) return { ok: true };
+    if (sequence.error !== "sequence-sync") return sequence;
+    // Fall through and upsert the row normally.
+  }
+
+  const data = toRowData(row);
   if (entry.operation === "delete") {
-    payload.deleted_at = row.deleted_at ?? nowISO();
+    data.deleted_at = row.deleted_at ?? nowISO();
   }
 
-  const { error } = await client
-    .from(mapping.table)
-    .upsert(payload, { onConflict: "id" });
+  try {
+    await ctx.tables.upsertRow({
+      databaseId: ctx.databaseId,
+      tableId: mapping.table,
+      rowId: entry.entity_id,
+      data,
+      permissions: ownerPermissions(ctx.userId),
+    });
+  } catch (error) {
+    const code = (error as { code?: number }).code;
+    const message = (error as Error).message ?? "Sync failed";
 
-  if (!error) {
-    await markSynced(entry.entity, entry.entity_id);
-    await clearOutboxEntry(entry);
-    return { ok: true };
-  }
+    // Duplicate invoice number across devices. Drafts are safe to renumber;
+    // issued invoices keep their number and surface a conflict for review.
+    if (code === 409 && entry.entity === "invoices") {
+      if (row.status !== "draft") {
+        return {
+          ok: false,
+          error: `Invoice number ${String(row.invoice_number)} is already used on another device. Duplicate the invoice and issue it with a new number.`,
+          retryable: false,
+        };
+      }
 
-  // Duplicate invoice number across devices. Drafts are safe to renumber;
-  // issued invoices keep their number and surface a conflict for review.
-  if (error.code === "23505" && entry.entity === "invoices") {
-    if (row.status !== "draft") {
-      return {
-        ok: false,
-        error: `Invoice number ${String(row.invoice_number)} is already used on another device. Duplicate the invoice and issue it with a new number.`,
-        retryable: false,
-      };
-    }
-    const allocated = await renumberInvoice(client, row);
-    if (allocated) {
+      const allocated = await renumberInvoice(ctx, row);
+      if (!allocated) {
+        return { ok: false, error: "Could not reserve a new invoice number.", retryable: true };
+      }
+
       await raiseVersion("invoices", entry.entity_id, { invoice_number: allocated });
       const retryRow = (await db.get("invoices", entry.entity_id)) as unknown as Record<
         string,
         unknown
       >;
-      const retry = await client
-        .from("invoices")
-        .upsert(toRemote(retryRow), { onConflict: "id" });
-      if (retry.error) {
-        return { ok: false, error: retry.error.message, retryable: true };
+
+      try {
+        await ctx.tables.upsertRow({
+          databaseId: ctx.databaseId,
+          tableId: mapping.table,
+          rowId: entry.entity_id,
+          data: toRowData(retryRow),
+          permissions: ownerPermissions(ctx.userId),
+        });
+      } catch (retryError) {
+        return { ok: false, error: (retryError as Error).message, retryable: true };
       }
+
       await markSynced("invoices", entry.entity_id);
       await clearOutboxEntry(entry);
 
@@ -266,12 +315,16 @@ async function pushEntry(
       );
       return { ok: true };
     }
+
+    return { ok: false, error: message, retryable: true };
   }
 
-  return { ok: false, error: error.message, retryable: true };
+  await markSynced(entry.entity, entry.entity_id);
+  await clearOutboxEntry(entry);
+  return { ok: true };
 }
 
-async function pushOutbox(client: SupabaseClient): Promise<{ pushed: number; errors: string[] }> {
+async function pushOutbox(ctx: PushContext): Promise<{ pushed: number; errors: string[] }> {
   const db = await getDB();
   const all = await db.getAll("outbox");
   const ordered = all.sort((a, b) => {
@@ -287,7 +340,7 @@ async function pushOutbox(client: SupabaseClient): Promise<{ pushed: number; err
   for (const entry of ordered) {
     // A dependent record might be waiting for its parent; still attempt it.
     try {
-      const result = await pushEntry(client, entry);
+      const result = await pushEntry(ctx, entry);
       if (result.ok) {
         pushed += 1;
       } else if (result.error) {
@@ -297,10 +350,10 @@ async function pushOutbox(client: SupabaseClient): Promise<{ pushed: number; err
           attempts: entry.attempts + 1,
           last_error: result.error,
         });
-        const fatal =
-          /row-level security|permission denied|JWT|invalid api key|relation .* does not exist/i.test(
-            result.error,
-          );
+        // Stop hammering a server that will keep refusing us.
+        const fatal = /unauthorized|not authorized|missing scopes|forbidden|session/i.test(
+          result.error,
+        );
         if (fatal) break;
       }
     } catch (error) {
@@ -365,6 +418,7 @@ async function mergeRemote(entity: SyncEntity, rawRows: Record<string, unknown>[
 
   for (const raw of rawRows) {
     const remote = normalise(entity, raw);
+    if (!remote.id) continue;
     const local = (await db.get(store as never, String(remote.id))) as
       | Record<string, unknown>
       | undefined;
@@ -392,28 +446,37 @@ async function mergeRemote(entity: SyncEntity, rawRows: Record<string, unknown>[
   }
 }
 
-async function pullAll(client: SupabaseClient, userId: string): Promise<number> {
+async function pullAll(ctx: PushContext): Promise<number> {
   let pulled = 0;
   for (const entity of PULL_ORDER) {
     const mapping = TABLES[entity];
-    const query =
-      entity === "profiles"
-        ? client.from(mapping.table).select("*").eq("id", userId)
-        : entity === "invoice_items"
-          ? client.from(mapping.table).select("*").eq("user_id", userId)
-          : client.from(mapping.table).select("*").eq("user_id", userId);
-
-    const { data, error } = await query;
-    if (error) {
-      // A missing table means migrations have not been applied yet.
-      if (/does not exist/i.test(error.message)) {
-        throw new Error("Database tables are missing. Run supabase/migrations/0001_init.sql first.");
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      let rows;
+      try {
+        const result = await ctx.tables.listRows({
+          databaseId: ctx.databaseId,
+          tableId: mapping.table,
+          queries: [
+            Query.limit(PAGE_SIZE),
+            Query.offset(offset),
+            Query.orderAsc("$id"),
+          ],
+        });
+        rows = result.rows as unknown as Record<string, unknown>[];
+      } catch (error) {
+        const code = (error as { code?: number }).code;
+        if (code === 404) {
+          throw new Error(
+            "Appwrite tables are missing. Run `npm run appwrite:setup` to provision them.",
+          );
+        }
+        if (code === 401) throw new Error("Your session has expired. Sign in again to sync.");
+        throw new Error(`${mapping.table}: ${(error as Error).message}`);
       }
-      throw new Error(`${mapping.table}: ${error.message}`);
-    }
-    if (data) {
-      pulled += data.length;
-      await mergeRemote(entity, data as Record<string, unknown>[]);
+
+      pulled += rows.length;
+      await mergeRemote(entity, rows.map(fromRow));
+      if (rows.length < PAGE_SIZE) break;
     }
   }
   return pulled;
@@ -432,10 +495,13 @@ export interface SyncReport {
 }
 
 export async function runSync(
-  client: SupabaseClient,
+  tables: TablesDB,
+  databaseId: string,
   userId: string,
 ): Promise<SyncReport> {
   if (running) return running;
+
+  const ctx: PushContext = { tables, databaseId, userId };
 
   running = (async (): Promise<SyncReport> => {
     setState({ status: "syncing", lastError: null });
@@ -445,8 +511,8 @@ export async function runSync(
         return { ok: false, pushed: 0, pulled: 0, pending: state.pendingCount, error: "Offline" };
       }
 
-      const push = await pushOutbox(client);
-      const pulled = await pullAll(client, userId);
+      const push = await pushOutbox(ctx);
+      const pulled = await pullAll(ctx);
       const pending = await refreshPendingCount();
       const ts = nowISO();
       await setMeta("last_synced_at", ts);
@@ -540,5 +606,3 @@ export async function countPending(): Promise<number> {
 }
 
 export type { LocalRecord, SyncConflict };
-
-

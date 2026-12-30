@@ -7,12 +7,14 @@ import { Eye, EyeOff, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { SUPABASE_CONFIGURED } from "@/lib/constants";
+import { getAppwrite } from "@/lib/appwrite/client";
+import { APPWRITE_CONFIGURED } from "@/lib/constants";
+import { useAuth } from "@/components/providers/auth-provider";
 
 export function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
+  const { refresh } = useAuth();
   const redirectTo = params.get("redirectTo") || "/dashboard";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -20,21 +22,22 @@ export function LoginForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (!SUPABASE_CONFIGURED) {
+  if (!APPWRITE_CONFIGURED) {
     return (
       <div className="space-y-4 rounded-lg border border-warning/40 bg-warning/5 p-4 text-sm">
         <p className="font-semibold text-foreground">Local mode is active</p>
         <p className="text-muted-foreground">
-          Supabase is not configured, so this installation runs as a single-user local workspace.
+          Appwrite is not configured, so this installation runs as a single-user local workspace.
           Data is stored in this browser only.
         </p>
         <Button asChild className="w-full">
           <Link href="/dashboard">Open my workspace</Link>
         </Button>
         <p className="text-xs text-muted-foreground">
-          To enable secure login and sync, add <code>NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
-          <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> to <code>.env.local</code>, then restart the
-          app. See the README.
+          To enable secure login and sync, add{" "}
+          <code>NEXT_PUBLIC_APPWRITE_ENDPOINT</code>, <code>NEXT_PUBLIC_APPWRITE_PROJECT_ID</code>{" "}
+          and <code>APPWRITE_API_KEY</code> to <code>.env.local</code>, then restart the app. See the
+          README.
         </p>
       </div>
     );
@@ -44,22 +47,25 @@ export function LoginForm() {
     event.preventDefault();
     setError(null);
     setLoading(true);
-    const client = getSupabaseBrowserClient();
-    if (!client) {
-      setError("Supabase client is unavailable");
+    const sdk = getAppwrite();
+    if (!sdk) {
+      setError("Appwrite client is unavailable");
       setLoading(false);
       return;
     }
-    const { error: signInError } = await client.auth.signInWithPassword({ email, password });
-    if (signInError) {
+    try {
+      await sdk.account.createEmailPasswordSession(email.trim(), password);
+    } catch (caught) {
+      const code = (caught as { code?: number }).code;
       setError(
-        signInError.message === "Invalid login credentials"
+        code === 401 || code === 403
           ? "Incorrect email or password."
-          : signInError.message,
+          : ((caught as Error).message ?? "Sign in failed."),
       );
       setLoading(false);
       return;
     }
+    await refresh();
     router.replace(redirectTo);
     router.refresh();
   };

@@ -1,7 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { randomUUID } from "node:crypto";
+import { ID } from "node-appwrite";
+import { InputFile } from "node-appwrite/file";
 import { z } from "zod";
-import { createServerSupabaseClient, isSupabaseConfigured } from "@/lib/supabase/server";
-import { loadInvoiceBundle } from "@/lib/supabase/queries";
+import { BUCKET_ID, DATABASE_ID, getUserTables, isAppwriteConfigured } from "@/lib/appwrite/server";
+import { filePermissions, ownerPermissions } from "@/lib/appwrite/rows";
+import { loadInvoiceBundle } from "@/lib/appwrite/queries";
 import { buildFallbackPdf, buildInvoicePdf, pdfFileName } from "@/lib/pdf/invoice-pdf";
 import { loadPdfFontsServer } from "@/lib/pdf/fonts-server";
 import { buildTemplateVars, renderInvoiceEmail } from "@/lib/email/template";
@@ -11,25 +15,16 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const bodySchema = z.object({
-  invoiceId: z.string().uuid(),
+  invoiceId: z.string().min(1).max(64),
   to: z.string().email(),
   subject: z.string().trim().min(1).max(240),
   body: z.string().trim().min(1).max(20000),
 });
 
-async function logEmail(
-  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>,
-  row: Record<string, unknown>,
-) {
-  if (!supabase) return null;
-  const { data } = await supabase.from("email_logs").insert(row).select("id").maybeSingle();
-  return data?.id as string | undefined;
-}
-
 export async function POST(request: NextRequest) {
-  if (!isSupabaseConfigured()) {
+  if (!isAppwriteConfigured()) {
     return NextResponse.json(
-      { error: "Email sending requires Supabase authentication." },
+      { error: "Email sending requires Appwrite authentication." },
       { status: 503 },
     );
   }
@@ -43,13 +38,9 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const supabase = await createServerSupabaseClient();
-  if (!supabase) return NextResponse.json({ error: "Supabase not configured" }, { status: 503 });
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await getUserTables(request);
+  if (!auth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { tables, storage, user } = auth;
 
   let payload: unknown;
   try {
@@ -66,7 +57,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const bundle = await loadInvoiceBundle(supabase, parsed.data.invoiceId);
+  const bundle = await loadInvoiceBundle(tables, parsed.data.invoiceId);
   if (!bundle) return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
   if (bundle.invoice.status === "cancelled") {
     return NextResponse.json({ error: "Cancelled invoices cannot be sent" }, { status: 409 });
@@ -115,7 +106,42 @@ export async function POST(request: NextRequest) {
   }
 
   const fileName = pdfFileName(invoice.invoice_number);
-  const storagePath = `${user.id}/${invoice.id}/${fileName}`;
+  const permissions = ownerPermissions(user.id);
+
+  const logEmail = async (row: {
+    status: "sent" | "failed";
+    providerId: string | null;
+    error: string | null;
+  }): Promise<string | null> => {
+    const id = randomUUID();
+    try {
+      await tables.createRow({
+        databaseId: DATABASE_ID,
+        tableId: "email_logs",
+        rowId: id,
+        data: {
+          user_id: user.id,
+          invoice_id: invoice.id,
+          to_email: parsed.data.to,
+          subject: content.subject,
+          body: content.text,
+          status: row.status,
+          provider_id: row.providerId,
+          error: row.error,
+          delivered_at: null,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          version: 1,
+          deleted_at: null,
+        },
+        permissions,
+      });
+      return id;
+    } catch (error) {
+      console.warn("[email] could not write the email log", error);
+      return null;
+    }
+  };
 
   const result = await sendEmail({
     to: parsed.data.to,
@@ -126,14 +152,9 @@ export async function POST(request: NextRequest) {
   });
 
   if (!result.ok) {
-    const logId = await logEmail(supabase, {
-      user_id: user.id,
-      invoice_id: invoice.id,
-      to_email: parsed.data.to,
-      subject: content.subject,
-      body: content.text,
+    const logId = await logEmail({
       status: "failed",
-      provider_id: null,
+      providerId: null,
       error: result.error ?? "Unknown error",
     });
     return NextResponse.json(
@@ -143,9 +164,18 @@ export async function POST(request: NextRequest) {
   }
 
   // Save the PDF privately; failures here never undo a sent email.
-  const { error: uploadError } = await supabase.storage
-    .from("invoice-pdfs")
-    .upload(storagePath, pdf, { contentType: "application/pdf", upsert: true });
+  let pdfPath: string | null = null;
+  try {
+    const file = await storage.createFile({
+      bucketId: BUCKET_ID,
+      fileId: ID.unique(),
+      file: InputFile.fromBuffer(Buffer.from(pdf), fileName),
+      permissions: filePermissions(user.id),
+    });
+    pdfPath = `${BUCKET_ID}/${file.$id}`;
+  } catch (error) {
+    console.warn("[email] PDF could not be stored", error);
+  }
 
   const now = new Date().toISOString();
   const updates: Record<string, unknown> = {
@@ -154,18 +184,22 @@ export async function POST(request: NextRequest) {
     updated_at: now,
   };
   if (invoice.status === "draft") updates.status = "sent";
-  if (!uploadError) updates.pdf_path = storagePath;
+  if (pdfPath) updates.pdf_path = pdfPath;
 
-  await supabase.from("invoices").update(updates).eq("id", invoice.id);
+  try {
+    await tables.updateRow({
+      databaseId: DATABASE_ID,
+      tableId: "invoices",
+      rowId: invoice.id,
+      data: updates,
+    });
+  } catch (error) {
+    console.warn("[email] invoice could not be marked as sent", error);
+  }
 
-  const logId = await logEmail(supabase, {
-    user_id: user.id,
-    invoice_id: invoice.id,
-    to_email: parsed.data.to,
-    subject: content.subject,
-    body: content.text,
+  const logId = await logEmail({
     status: "sent",
-    provider_id: result.providerId ?? null,
+    providerId: result.providerId ?? null,
     error: null,
   });
 
@@ -173,7 +207,7 @@ export async function POST(request: NextRequest) {
     ok: true,
     providerId: result.providerId,
     logId,
-    pdfPath: uploadError ? null : storagePath,
-    warning: uploadError ? "Email sent, but the PDF could not be stored." : undefined,
+    pdfPath,
+    warning: pdfPath ? undefined : "Email sent, but the PDF could not be stored.",
   });
 }

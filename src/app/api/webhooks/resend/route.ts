@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { createAdminSupabaseClient } from "@/lib/supabase/server";
+import { Query } from "node-appwrite";
+import { createAdminServices, DATABASE_ID } from "@/lib/appwrite/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,7 +48,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
 
-  const admin = createAdminSupabaseClient();
+  const admin = createAdminServices();
   if (!admin) {
     return NextResponse.json({ error: "Server not configured" }, { status: 503 });
   }
@@ -65,16 +66,30 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ received: true, ignored: true });
   }
 
-  const updates: Record<string, unknown> = { status, updated_at: new Date().toISOString() };
-  if (status === "delivered") updates.delivered_at = new Date().toISOString();
+  try {
+    const { rows } = await admin.tables.listRows({
+      databaseId: DATABASE_ID,
+      tableId: "email_logs",
+      queries: [Query.equal("provider_id", providerId), Query.limit(5)],
+    });
 
-  const { error } = await admin
-    .from("email_logs")
-    .update(updates)
-    .eq("provider_id", providerId);
+    if (rows.length === 0) {
+      return NextResponse.json({ received: true, ignored: true });
+    }
 
-  if (error) {
-    console.error("[resend-webhook] update failed", error.message);
+    const now = new Date().toISOString();
+    for (const row of rows) {
+      const data: Record<string, unknown> = { status, updated_at: now };
+      if (status === "delivered") data.delivered_at = now;
+      await admin.tables.updateRow({
+        databaseId: DATABASE_ID,
+        tableId: "email_logs",
+        rowId: row.$id,
+        data,
+      });
+    }
+  } catch (error) {
+    console.error("[resend-webhook] update failed", error);
     return NextResponse.json({ error: "Could not update log" }, { status: 500 });
   }
 

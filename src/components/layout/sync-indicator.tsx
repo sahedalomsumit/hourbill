@@ -43,7 +43,7 @@ export function SyncIndicator({ compact = false }: { compact?: boolean }) {
       <Badge
         variant="neutral"
         className="gap-1.5 py-1 normal-case tracking-normal"
-        title="Supabase is not configured, so data is stored only in this browser."
+        title="Appwrite is not configured, so data is stored only in this browser."
       >
         <CloudOff className="h-3.5 w-3.5" />
         {compact ? "Local" : "Local only"}
@@ -109,7 +109,7 @@ export function SyncIndicator({ compact = false }: { compact?: boolean }) {
           <DialogHeader>
             <DialogTitle>Sync status</DialogTitle>
             <DialogDescription>
-              Your workspace is saved locally first, then synchronized with Supabase.
+              Your workspace is saved locally first, then synchronized with Appwrite.
             </DialogDescription>
           </DialogHeader>
 

@@ -6,7 +6,7 @@ import { ArrowLeft, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { getAppwrite } from "@/lib/appwrite/client";
 import { Logo } from "@/components/ui/logo";
 
 export default function ForgotPasswordPage() {
@@ -19,20 +19,24 @@ export default function ForgotPasswordPage() {
     event.preventDefault();
     setError(null);
     setLoading(true);
-    const client = getSupabaseBrowserClient();
-    if (!client) {
-      setError("Password reset requires Supabase. Configure your environment variables first.");
+    const sdk = getAppwrite();
+    if (!sdk) {
+      setError("Password reset requires Appwrite. Configure your environment variables first.");
       setLoading(false);
       return;
     }
-    const { error: resetError } = await client.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
-    });
-    setLoading(false);
-    if (resetError) {
-      setError(resetError.message);
+    try {
+      await sdk.account.createRecovery(email.trim(), `${window.location.origin}/reset-password`);
+    } catch (caught) {
+      setLoading(false);
+      setError(
+        (caught as { code?: number }).code === 429
+          ? "Too many reset requests. Try again in a few minutes."
+          : "Could not send the reset link. Check the address and try again.",
+      );
       return;
     }
+    setLoading(false);
     setSent(true);
   };
 

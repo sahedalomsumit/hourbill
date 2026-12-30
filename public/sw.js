@@ -6,13 +6,13 @@
  *  - App shell (HTML navigations): network first, fall back to the cached copy
  *    of that route, then to /offline.
  *  - Next.js hashed assets and local fonts/icons: cache first.
- *  - Supabase / Resend / cross-origin: never cached, always network.
+ *  - Appwrite / Resend / cross-origin: never cached, always network.
  *  - Everything else same-origin GET: stale-while-revalidate.
  *
  * All business data lives in IndexedDB, so no API response is cached here.
  */
 
-const VERSION = "v2";
+const VERSION = "v3";
 const STATIC_CACHE = `im-static-${VERSION}`;
 const PAGES_CACHE = `im-pages-${VERSION}`;
 const MAX_PAGES = 40;

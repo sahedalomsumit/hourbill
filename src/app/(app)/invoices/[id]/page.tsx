@@ -47,6 +47,7 @@ import { PAYMENT_METHOD_LABELS } from "@/lib/invoices/status";
 import { formatCurrency } from "@/lib/utils/money";
 import { formatDate, formatDateTime } from "@/lib/utils/dates";
 import { downloadBlob, generateInvoicePdfBlob, printBlob } from "@/lib/pdf/client";
+import { appwriteFetch } from "@/lib/appwrite/client";
 import type {
   Client,
   EmailLog,
@@ -276,7 +277,7 @@ export default function InvoiceDetailPage() {
                 <DropdownMenuItem
                   onSelect={() =>
                     withBusy(async () => {
-                      const response = await fetch(`/api/invoices/pdf?store=1`, {
+                      const response = await appwriteFetch(`/api/invoices/pdf?store=1`, {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({ invoiceId: invoice.id }),

@@ -146,11 +146,13 @@ export default function InvoicesPage() {
   }, [data.invoices, status, search, sort, clientsById]);
 
   const statusCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: data.invoices.length };
+    const counts: Record<string, number> = { all: 0, sent: 0 };
     for (const invoice of data.invoices) {
       const key = effectiveStatus(invoice);
       counts[key] = (counts[key] ?? 0) + 1;
-      if (key === "overdue" || key === "sent") counts.sent = (counts.sent ?? 0) + 1;
+      counts.all += 1;
+      // An overdue invoice is still an issued invoice waiting for payment.
+      if (key === "overdue") counts.sent += 1;
     }
     return counts;
   }, [data.invoices]);

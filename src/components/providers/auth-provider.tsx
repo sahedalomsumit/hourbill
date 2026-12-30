@@ -1,24 +1,24 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { Session, SupabaseClient } from "@supabase/supabase-js";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { LOCAL_USER_ID, SUPABASE_CONFIGURED } from "@/lib/constants";
+import { getAppwrite, clearAppwriteJwt } from "@/lib/appwrite/client";
+import { APPWRITE_CONFIGURED, LOCAL_USER_ID } from "@/lib/constants";
 import { adoptLocalRecords, ensureUserDefaults, getDataCounts } from "@/lib/offline/repo";
 import { getDB } from "@/lib/offline/db";
 
 export interface AuthUser {
   id: string;
   email: string;
+  name?: string;
 }
 
 interface AuthContextValue {
   user: AuthUser | null;
-  session: Session | null;
   loading: boolean;
   localMode: boolean;
   configured: boolean;
   signOut: () => Promise<void>;
+  refresh: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -27,13 +27,13 @@ const ADOPT_FLAG = "im:local-data-adopted";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
-  const [localMode, setLocalMode] = useState(!SUPABASE_CONFIGURED);
-  const clientRef = useRef<SupabaseClient | null>(null);
+  const [localMode, setLocalMode] = useState(!APPWRITE_CONFIGURED);
+  const mounted = useRef(true);
 
   const bootstrapLocal = useCallback(async () => {
     await ensureUserDefaults(LOCAL_USER_ID);
+    if (!mounted.current) return;
     setUser({ id: LOCAL_USER_ID, email: "Local workspace" });
     setLocalMode(true);
     setLoading(false);
@@ -51,57 +51,53 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     window.localStorage.setItem(`${ADOPT_FLAG}:${userId}`, "1");
   }, []);
 
-  useEffect(() => {
-    const client = getSupabaseBrowserClient();
-    clientRef.current = client;
-
-    if (!client) {
-      void bootstrapLocal();
+  const loadSession = useCallback(async () => {
+    const sdk = getAppwrite();
+    if (!sdk) {
+      await bootstrapLocal();
       return;
     }
 
-    let active = true;
-
-    const applySession = async (nextSession: Session | null) => {
-      if (!active) return;
-      if (nextSession?.user) {
-        setSession(nextSession);
-        setUser({ id: nextSession.user.id, email: nextSession.user.email ?? "" });
-        setLocalMode(false);
-        setLoading(false);
-        try {
-          await adoptIfNeeded(nextSession.user.id);
-          await ensureUserDefaults(nextSession.user.id);
-        } catch (error) {
-          console.warn("[auth] local data adoption skipped", error);
-        }
-      } else {
-        setSession(null);
-        setUser(null);
-        setLocalMode(false);
-        setLoading(false);
+    try {
+      const account = await sdk.account.get();
+      if (!mounted.current) return;
+      setUser({ id: account.$id, email: account.email, name: account.name });
+      setLocalMode(false);
+      setLoading(false);
+      try {
+        await adoptIfNeeded(account.$id);
+        await ensureUserDefaults(account.$id);
+      } catch (error) {
+        console.warn("[auth] local data adoption skipped", error);
       }
-    };
-
-    client.auth.getSession().then(({ data }) => applySession(data.session));
-
-    const { data: subscription } = client.auth.onAuthStateChange((_event, nextSession) => {
-      void applySession(nextSession);
-    });
-
-    return () => {
-      active = false;
-      subscription.subscription.unsubscribe();
-    };
+    } catch {
+      // No valid session: Appwrite answers 401 for guests.
+      if (!mounted.current) return;
+      setUser(null);
+      setLocalMode(false);
+      setLoading(false);
+    }
   }, [adoptIfNeeded, bootstrapLocal]);
 
+  useEffect(() => {
+    mounted.current = true;
+    void loadSession();
+    return () => {
+      mounted.current = false;
+    };
+  }, [loadSession]);
+
   const signOut = useCallback(async () => {
-    const client = clientRef.current;
-    if (client) {
-      await client.auth.signOut();
+    const sdk = getAppwrite();
+    if (sdk) {
+      try {
+        await sdk.account.deleteSession("current");
+      } catch {
+        // Already signed out (or the session expired) — carry on.
+      }
     }
+    clearAppwriteJwt();
     setUser(null);
-    setSession(null);
     // Never leave authenticated HTML in the service worker cache.
     if (typeof caches !== "undefined") {
       const keys = await caches.keys();
@@ -109,19 +105,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         keys.filter((key) => key.startsWith("im-pages-")).map((key) => caches.delete(key)),
       );
     }
-    if (!client) window.location.href = "/login";
+    window.location.href = "/login";
   }, []);
 
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
-      session,
       loading,
       localMode,
-      configured: SUPABASE_CONFIGURED,
+      configured: APPWRITE_CONFIGURED,
       signOut,
+      refresh: loadSession,
     }),
-    [user, session, loading, localMode, signOut],
+    [user, loading, localMode, signOut, loadSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

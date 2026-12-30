@@ -1,0 +1,74 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck, lint and unit tests
+        run: |
+          npm run typecheck
+          npm run lint
+          npm test
+
+      - name: Build static site
+        env:
+          # Project sites are served from a sub-path.
+          NEXT_PUBLIC_BASE_PATH: /invoicesmaster
+          NEXT_PUBLIC_APP_URL: https://sahedalomsumit.github.io/invoicesmaster
+          # Public Appwrite configuration. Safe to expose — these are inlined
+          # into the browser bundle by design. Secrets stay in Appwrite
+          # Functions and are never part of this build.
+          NEXT_PUBLIC_APPWRITE_ENDPOINT: https://fra.cloud.appwrite.io/v1
+          NEXT_PUBLIC_APPWRITE_PROJECT_ID: 6b355056003930eb7a97
+          NEXT_PUBLIC_APPWRITE_DATABASE_ID: invoicesmaster
+          NEXT_PUBLIC_APPWRITE_BUCKET_ID: invoice-pdfs
+          NEXT_PUBLIC_APPWRITE_EMAIL_FUNCTION_ID: send-invoice
+        run: npm run build
+
+      - name: Prepare Pages artifact
+        run: |
+          # GitHub Pages serves /.nojekyll and /404.html from the site root.
+          cp out/404/index.html out/404.html || true
+          touch out/.nojekyll
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: out
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

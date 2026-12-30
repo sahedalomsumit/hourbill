@@ -1,44 +1,25 @@
 import type { NextConfig } from "next";
 
-const securityHeaders = [
-  { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "X-Frame-Options", value: "SAMEORIGIN" },
-  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  {
-    key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=()",
-  },
-];
+/**
+ * The app is a static bundle: every screen reads and writes IndexedDB and talks
+ * to Appwrite directly from the browser. That is what lets it run on GitHub
+ * Pages, Appwrite Sites, or any static host without a Node server.
+ *
+ * Set NEXT_PUBLIC_BASE_PATH when the site is served from a sub-directory, e.g.
+ * `/invoicesmaster` for a GitHub Pages project site.
+ */
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH?.trim() || "";
 
 const nextConfig: NextConfig = {
+  output: "export",
   reactStrictMode: true,
   poweredByHeader: false,
-  serverExternalPackages: ["pdf-lib", "@pdf-lib/fontkit"],
-  outputFileTracingIncludes: {
-    "/api/invoices/pdf": ["./public/fonts/**"],
-    "/api/invoices/send": ["./public/fonts/**"],
-  },
+  trailingSlash: true,
+  basePath: basePath || undefined,
+  assetPrefix: basePath || undefined,
+  images: { unoptimized: true },
   eslint: {
     ignoreDuringBuilds: false,
-  },
-  async headers() {
-    return [
-      {
-        source: "/(.*)",
-        headers: securityHeaders,
-      },
-      {
-        source: "/sw.js",
-        headers: [
-          { key: "Cache-Control", value: "public, max-age=0, must-revalidate" },
-          { key: "Service-Worker-Allowed", value: "/" },
-        ],
-      },
-      {
-        source: "/manifest.webmanifest",
-        headers: [{ key: "Content-Type", value: "application/manifest+json" }],
-      },
-    ];
   },
 };
 

@@ -7,7 +7,8 @@ async function openWorkspace(page: Page) {
   if (await localButton.isVisible().catch(() => false)) {
     await localButton.click();
   }
-  await page.waitForURL("**/dashboard");
+  // The static export uses trailing slashes (`/dashboard/`), so match loosely.
+  await page.waitForURL(/\/dashboard\/?(?:[?#].*)?$/);
 }
 
 async function addClient(page: Page, name: string, company: string, email: string) {
@@ -41,7 +42,7 @@ test.describe("Invoices Master — offline-first workspace", () => {
     await expect(page.getByText("€376.50").first()).toBeVisible();
 
     await page.getByRole("button", { name: /Save & mark as sent/i }).click();
-    await page.waitForURL(/\/invoices\/[0-9a-f-]+$/);
+    await page.waitForURL(/\/invoice\/?\?id=/);
 
     const year = new Date().getFullYear();
     await expect(page.getByRole("heading", { name: new RegExp(`INV-${year}-001`) })).toBeVisible();
@@ -81,7 +82,7 @@ test.describe("Invoices Master — offline-first workspace", () => {
     await page.getByLabel("Quantity for line 1").fill("2");
     await page.getByLabel("Unit price for line 1").fill("150");
     await page.getByRole("button", { name: "Save as draft" }).click();
-    await page.waitForURL("**/invoices");
+    await page.waitForURL(/\/invoices\/?$/);
 
     const year = new Date().getFullYear();
     await expect(page.getByRole("link", { name: `INV-${year}-001` }).first()).toBeVisible();

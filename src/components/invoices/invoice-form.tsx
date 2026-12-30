@@ -135,7 +135,7 @@ export function InvoiceForm({
         await updateInvoice(invoice.id, values);
         toast.success("Invoice updated");
         // Offline navigations need a route whose shell was cached before.
-        router.push(offline ? "/invoices" : `/invoices/${invoice.id}`);
+        router.push(offline ? "/invoices" : `/invoice?id=${invoice.id}`);
         return;
       }
       const created = await createInvoice(user.id, values, { status });
@@ -144,7 +144,7 @@ export function InvoiceForm({
           ? `Draft ${created.invoice_number} saved${offline ? " offline" : ""}`
           : `${created.invoice_number} issued`,
       );
-      router.push(offline ? "/invoices" : `/invoices/${created.id}`);
+      router.push(offline ? "/invoices" : `/invoice?id=${created.id}`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save the invoice");
     }

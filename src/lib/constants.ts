@@ -117,7 +117,15 @@ export const APPWRITE_PROJECT_ID = process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID ?
 export const APPWRITE_DATABASE_ID =
   process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID || "invoicesmaster";
 export const APPWRITE_BUCKET_ID = process.env.NEXT_PUBLIC_APPWRITE_BUCKET_ID || "invoice-pdfs";
+export const APPWRITE_EMAIL_FUNCTION_ID =
+  process.env.NEXT_PUBLIC_APPWRITE_EMAIL_FUNCTION_ID || "send-invoice";
 export const APPWRITE_CONFIGURED = Boolean(APPWRITE_ENDPOINT && APPWRITE_PROJECT_ID);
 
 export const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "";
+
+/**
+ * Sub-path the app is served from, e.g. "/invoicesmaster" on a GitHub Pages
+ * project site. Empty string when served from the domain root.
+ */
+export const BASE_PATH = (process.env.NEXT_PUBLIC_BASE_PATH ?? "").replace(/\/$/, "");
 

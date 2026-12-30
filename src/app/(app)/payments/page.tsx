@@ -216,7 +216,7 @@ export default function PaymentsPage() {
                       </TableCell>
                       <TableCell>
                         {invoice ? (
-                          <Link href={`/invoices/${invoice.id}`} className="font-medium hover:text-primary">
+                          <Link href={`/invoice?id=${invoice.id}`} className="font-medium hover:text-primary">
                             {invoice.invoice_number}
                           </Link>
                         ) : (
@@ -225,7 +225,7 @@ export default function PaymentsPage() {
                       </TableCell>
                       <TableCell className="hidden md:table-cell text-sm">
                         {client ? (
-                          <Link href={`/clients/${client.id}`} className="hover:text-primary">
+                          <Link href={`/client?id=${client.id}`} className="hover:text-primary">
                             {client.company_name || client.name}
                           </Link>
                         ) : (

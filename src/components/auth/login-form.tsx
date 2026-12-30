@@ -35,9 +35,9 @@ export function LoginForm() {
         </Button>
         <p className="text-xs text-muted-foreground">
           To enable secure login and sync, add{" "}
-          <code>NEXT_PUBLIC_APPWRITE_ENDPOINT</code>, <code>NEXT_PUBLIC_APPWRITE_PROJECT_ID</code>{" "}
-          and <code>APPWRITE_API_KEY</code> to <code>.env.local</code>, then restart the app. See the
-          README.
+          <code>NEXT_PUBLIC_APPWRITE_ENDPOINT</code> and{" "}
+          <code>NEXT_PUBLIC_APPWRITE_PROJECT_ID</code> to <code>.env.local</code>, then rebuild. See
+          the README.
         </p>
       </div>
     );

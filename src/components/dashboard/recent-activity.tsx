@@ -67,7 +67,7 @@ export function RecentActivity({
                       <AvatarInitial label={clientName(clients, invoice.client_id)} />
                       <div className="min-w-0 flex-1">
                         <Link
-                          href={`/invoices/${invoice.id}`}
+                          href={`/invoice?id=${invoice.id}`}
                           className="truncate text-sm font-medium hover:text-primary"
                         >
                           {invoice.invoice_number} · {clientName(clients, invoice.client_id)}
@@ -126,7 +126,7 @@ export function RecentActivity({
                     <AvatarInitial label={client.company_name || client.name} />
                     <div className="min-w-0 flex-1">
                       <Link
-                        href={`/clients/${client.id}`}
+                        href={`/client?id=${client.id}`}
                         className="truncate text-sm font-medium hover:text-primary"
                       >
                         {client.company_name || client.name}

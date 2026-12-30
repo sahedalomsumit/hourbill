@@ -18,9 +18,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useOnline } from "@/hooks/use-online";
 import { saveEmailLog } from "@/lib/offline/repo";
-import { appwriteFetch } from "@/lib/appwrite/client";
+import { sendInvoiceEmail } from "@/lib/appwrite/functions";
+import { blobToBase64, generateInvoicePdfBlob } from "@/lib/pdf/client";
 import { buildTemplateVars, fillTemplate, renderInvoiceEmail } from "@/lib/email/template";
-import type { Client, Invoice, Profile, UserSettings } from "@/types/db";
+import type { Client, InvoiceWithItems, Profile, UserSettings } from "@/types/db";
 
 export function EmailDialog({
   open,
@@ -32,7 +33,7 @@ export function EmailDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  invoice: Invoice;
+  invoice: InvoiceWithItems;
   client: Client;
   profile: Profile;
   settings: UserSettings;
@@ -100,29 +101,32 @@ export function EmailDialog({
     if (!user) return;
     setSending(true);
     try {
-      const response = await appwriteFetch("/api/invoices/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ invoiceId: invoice.id, to, subject, body }),
+      // The PDF is produced in the browser and handed to the email function,
+      // so no server needs to re-render it.
+      const blob = await generateInvoicePdfBlob({ invoice, client, profile, settings });
+      const attachmentBase64 = await blobToBase64(blob);
+      const result = await sendInvoiceEmail({
+        invoiceId: invoice.id,
+        to,
+        subject,
+        body,
+        html: preview.html,
+        attachmentName: `invoice-${invoice.invoice_number.replace(/[^\w.-]+/g, "-")}.pdf`,
+        attachmentBase64,
       });
-      const payload = (await response.json()) as {
-        error?: string;
-        providerId?: string;
-        logId?: string;
-      };
-      if (!response.ok) {
-        toast.error(payload.error ?? "The email could not be sent");
+      if (!result.ok) {
+        toast.error(result.error ?? "The email could not be sent");
         return;
       }
       await saveEmailLog({
-        id: payload.logId,
+        id: result.logId,
         user_id: user.id,
         invoice_id: invoice.id,
         to_email: to,
         subject,
         body,
         status: "sent",
-        provider_id: payload.providerId ?? null,
+        provider_id: result.providerId ?? null,
         error: null,
         delivered_at: null,
       });

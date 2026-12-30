@@ -82,10 +82,8 @@ export default function LoginPage() {
 
           <div className="space-y-2 border-t border-border pt-4 text-center text-xs text-muted-foreground">
             <p>
-              First time here?{" "}
-              <Link href="/setup" className="font-semibold text-primary hover:underline">
-                Create the owner account
-              </Link>
+              First time here? Create the owner account once with{" "}
+              <code className="text-foreground">npm run appwrite:owner</code>.
             </p>
             <p>
               <Link href="/dashboard" className="hover:text-foreground">

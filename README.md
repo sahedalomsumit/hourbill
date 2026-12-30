@@ -7,8 +7,14 @@ Create invoices, track payments, export professional PDFs, email them to clients
 when the network drops — every change is saved on the device first and synced to Appwrite when a
 connection is available.
 
-Built with Next.js 15 (App Router), TypeScript, Tailwind CSS, shadcn/Radix primitives,
-React Hook Form + Zod, IndexedDB (`idb`), `pdf-lib`, Appwrite (Auth, TablesDB, Storage) and Resend.
+The app is a **static site**. There is no Node server: the browser reads and writes IndexedDB and
+talks to Appwrite directly. It is built for GitHub Pages and can be served from any static host.
+
+Built with Next.js 15 (App Router, static export), TypeScript, Tailwind CSS, shadcn/Radix primitives,
+React Hook Form + Zod, IndexedDB (`idb`), `pdf-lib`, Appwrite (Auth, TablesDB, Storage, Functions) and
+Resend.
+
+**Live:** <https://sahedalomsumit.github.io/invoicesmaster/>
 
 ---
 
@@ -20,8 +26,8 @@ React Hook Form + Zod, IndexedDB (`idb`), `pdf-lib`, Appwrite (Auth, TablesDB, S
 4. [Appwrite setup](#appwrite-setup)
 5. [Environment variables](#environment-variables)
 6. [Owner account](#owner-account)
-7. [Email (optional)](#email-optional)
-8. [Deployment](#deployment)
+7. [Email](#email)
+8. [Deployment (GitHub Pages)](#deployment-github-pages)
 9. [Offline behaviour](#offline-behaviour)
 10. [Security model](#security-model)
 11. [Invoice numbering](#invoice-numbering)
@@ -40,7 +46,7 @@ React Hook Form + Zod, IndexedDB (`idb`), `pdf-lib`, Appwrite (Auth, TablesDB, S
 | Clients | Full billing profile, invoice history, lifetime value, outstanding balance, archive, guarded delete |
 | Payments | Partial and full payments, five methods, automatic balance and status recalculation |
 | Reports | Date/client/status/currency filters, invoiced vs collected, revenue by service, payment register, CSV export, print layout |
-| PDF | A4 invoices with embedded Montserrat, generated in the browser (works offline) or on the server (for email attachments) |
+| PDF | A4 invoices with embedded Montserrat, generated in the browser so it works offline; the same file is uploaded to Appwrite Storage for the record |
 | Email | Branded HTML email with the PDF attached, delivery log, Resend webhook for delivery/bounce updates |
 | Settings | Profile and business details, logo, numbering, bank details, email templates, appearance, CSV backup, sample data, sync tools |
 
@@ -52,39 +58,54 @@ excluded from revenue totals until they are issued.
 ## Architecture
 
 ```
-┌─────────────────────────── browser ────────────────────────────┐
-│  React UI ──► IndexedDB (source of truth) ──► outbox           │
-│                    ▲                            │              │
-│                    │                            ▼              │
-│              pull / merge                 push (Appwrite SDK)  │
-└────────────────────┼────────────────────────────┼──────────────┘
+┌──────────────────────────── browser ─────────────────────────────┐
+│  React UI ──► IndexedDB (source of truth) ──► outbox             │
+│                    ▲                            │                │
+│                    │                            ▼                │
+│              pull / merge                 push (Appwrite SDK)    │
+│                                                                  │
+│  service worker: app shell + route payloads + fonts              │
+└────────────────────┼────────────────────────────┼────────────────┘
                      │                            │
               ┌──────▼────────────────────────────▼──────┐
               │  Appwrite: Auth · TablesDB · Storage     │
               └──────▲────────────────────────────▲──────┘
                      │                            │
-      Next.js route handlers (JWT verify)   Resend (outbound email)
+      Function `resend-webhook`            Function `send-invoice`
+      (Svix-verified delivery events)      (Resend, PDF attachment)
 ```
 
-* **IndexedDB is the read/write source.** Every screen queries it, so the app is instant and works
-  with no connection.
-* **A durable outbox** records each change. It is flushed on load, 1.2 s after a local change, when
-  the browser reconnects and every 60 s while anything is pending.
-* **Pulls** page through each table and merge by `version`; overlapping edits are recorded as
-  conflicts for you to resolve explicitly (keep mine / take theirs).
-* **Appwrite row IDs are the local IDs**, so pushes are idempotent: re-running a failed push updates
-  the same row instead of creating a duplicate.
+Static export means the deployment is just files:
+
+* **Every screen is pre-rendered HTML** filled from IndexedDB at runtime, so a page load never shows
+  workspace data from the server.
+* **Detail pages use query strings** — `/invoice?id=…`, `/invoice/edit?id=…`, `/client?id=…` — because
+  a static export cannot pre-render an unknown dynamic segment.
+* **IndexedDB is the read/write source.** A durable outbox records each change and is flushed on load,
+  1.2 s after a local change, on reconnect and every 60 s while anything is pending.
+* **Pulls** page through each table and merge by `version`; overlapping edits are recorded as conflicts
+  for you to resolve explicitly (keep mine / take theirs).
+* **Appwrite row IDs are the local IDs**, so pushes are idempotent: re-running a failed push updates the
+  same row instead of creating a duplicate.
 
 ---
 
 ## Quick start
 
 ```bash
-npm install            # also prints a setup notice if Appwrite is not configured
-cp .env.example .env.local
-# fill in the Appwrite values (see below)
-npm run appwrite:setup # creates the database, tables, indexes and storage bucket
-npm run dev            # http://localhost:3000
+npm ci
+cp .env.example .env.local     # fill in the Appwrite values
+npm run appwrite:setup         # database, tables, indexes, storage bucket
+npm run appwrite:owner -- --email you@example.com --password "at-least-10-chars" --name "Your Name"
+npm run appwrite:functions     # deploys the two Appwrite Functions
+npm run dev                    # http://localhost:3000
+```
+
+To look at the exact production output locally:
+
+```bash
+npm run build
+npm run preview                # serves out/ on http://127.0.0.1:3000
 ```
 
 Without Appwrite credentials the app still runs, in **local mode**: data lives in that browser only,
@@ -95,120 +116,145 @@ and login, email and cloud storage are disabled. Local mode is for evaluation �
 ## Appwrite setup
 
 1. **Create a project** at [cloud.appwrite.io](https://cloud.appwrite.io) in the region closest to
-   you (this project uses `fra` / Frankfurt).
-2. **Create an API key**: Console → *API keys* → *Create API key*, select all scopes. Copy the secret
-   into `APPWRITE_API_KEY`. It is a server-only secret — never expose it to the browser.
+   you (this project uses `fra` / Frankfurt, project `6b355056003930eb7a97`).
+2. **Create an API key**: Console → *Overview* → *Integrations* → *API keys* → *Create API key* with
+   the TablesDB, Storage, Functions and Users scopes. Put the secret in `APPWRITE_API_KEY`
+   (`.env.local`). It is used by the setup scripts only and never ships to the browser.
 3. **Provision the schema**:
 
    ```bash
    npm run appwrite:setup
    ```
 
-   This creates the `invoicesmaster` database, eight tables (`profiles`, `user_settings`, `clients`,
+   Creates the `invoicesmaster` database, eight tables (`profiles`, `user_settings`, `clients`,
    `invoices`, `invoice_items`, `payments`, `email_logs`, `invoice_sequences`), their columns and
    indexes — including a **unique index on `invoice_number`** — and the private `invoice-pdfs` bucket.
-   It is idempotent: running it again only adds what is missing.
-4. **Register the web app**: Console → *Apps* → *Add app* → *Web* → *Next.js*, and add one entry per
-   hostname that will use the app (`localhost` for development, your production domain). Appwrite
-   only accepts browser requests from registered hostnames.
-5. **Create the owner account** (see below).
+   Idempotent: running it again only adds what is missing.
+4. **Create the owner account** — see [Owner account](#owner-account).
+5. **Deploy the functions** — see [Email](#email).
+6. **Register the web platform**: Console → *Overview* → *Integrations* → *Platforms* → *Add platform*
+   → *Web*. One entry per hostname that will use the app. Appwrite rejects browser requests from
+   unregistered origins, so add both `localhost` and the production host
+   (`sahedalomsumit.github.io`).
 
-> Region note: the endpoint in `.env.local` must match the project region, e.g.
-> `https://fra.cloud.appwrite.io/v1`.
+> Region note: the endpoint must match the project region, e.g. `https://fra.cloud.appwrite.io/v1`.
 
 ---
 
 ## Environment variables
 
-Copy `.env.example` to `.env.local` for local runs, and add the same keys to your hosting provider.
+The build is static, so everything below is inlined into the browser bundle at build time. Real
+secrets live in Appwrite Functions, not in the bundle.
 
 | Variable | Scope | Purpose |
 | --- | --- | --- |
-| `NEXT_PUBLIC_APP_URL` | public | Absolute site URL used in emails |
-| `NEXT_PUBLIC_APPWRITE_ENDPOINT` | public | `https://fra.cloud.appwrite.io/v1` |
-| `NEXT_PUBLIC_APPWRITE_PROJECT_ID` | public | Appwrite project ID |
-| `NEXT_PUBLIC_APPWRITE_DATABASE_ID` | public | Defaults to `invoicesmaster` |
-| `NEXT_PUBLIC_APPWRITE_BUCKET_ID` | public | Defaults to `invoice-pdfs` |
-| `APPWRITE_API_KEY` | **server only** | Used by `/api/setup` and the Resend webhook |
-| `SETUP_SECRET` | **server only** | Guards one-time owner creation; remove once the account exists |
-| `RESEND_API_KEY` | **server only** | Sends invoice emails |
-| `RESEND_FROM_EMAIL` | **server only** | Verified sender, e.g. `Invoices Master <invoices@your-domain>`. Falls back to `RESEND_FROM` |
-| `RESEND_WEBHOOK_SECRET` | **server only** | Enables Svix signature verification on the webhook |
+| `NEXT_PUBLIC_BASE_PATH` | build | Sub-path the site is served from. `/invoicesmaster` for the GitHub Pages project site, empty at a domain root |
+| `NEXT_PUBLIC_APP_URL` | build | Absolute site URL used in links and emails |
+| `NEXT_PUBLIC_APPWRITE_ENDPOINT` | build | `https://fra.cloud.appwrite.io/v1` |
+| `NEXT_PUBLIC_APPWRITE_PROJECT_ID` | build | Appwrite project ID |
+| `NEXT_PUBLIC_APPWRITE_DATABASE_ID` | build | Defaults to `invoicesmaster` |
+| `NEXT_PUBLIC_APPWRITE_BUCKET_ID` | build | Defaults to `invoice-pdfs` |
+| `NEXT_PUBLIC_APPWRITE_EMAIL_FUNCTION_ID` | build | Defaults to `send-invoice` |
+| `APPWRITE_API_KEY` | **scripts only** | Provisioning and function deployment. Never part of the build |
+| `RESEND_API_KEY` | **function secret** | Copied into the `send-invoice` function by `appwrite:functions` |
+| `RESEND_FROM_EMAIL` | **function secret** | Verified sender, e.g. `Invoices Master <invoices@your-domain>` |
+| `RESEND_WEBHOOK_SECRET` | **function secret** | Enables Svix signature verification on the webhook |
 
-Anything without the `NEXT_PUBLIC_` prefix is read only inside route handlers and never ships to the
-browser.
+`.env.example` lists all of them. Local runs read `.env.local`; the Pages build receives the public
+values from `.github/workflows/deploy.yml`.
 
 ---
 
 ## Owner account
 
-1. Open `/setup`.
-2. Enter your name, email, a password of at least 10 characters, and the `SETUP_SECRET` value.
-3. `/api/setup` creates the single Appwrite user, seeds the profile and settings rows, and then
-   **narrows every table's create permission to that user ID** — so even an account created directly
-   in the Appwrite console cannot write workspace data.
-4. You are signed in automatically.
-5. Delete `SETUP_SECRET` from the environment. The endpoint refuses to run once a user exists, and
-   without the secret it stays disabled.
+The app has no sign-up route (a static site cannot provision users safely). Create the single owner
+once from your machine:
+
+```bash
+npm run appwrite:owner -- --email you@example.com --password "at-least-10-chars" --name "Your Name"
+```
+
+The script:
+
+1. refuses to run if any user already exists;
+2. creates the Appwrite user;
+3. seeds the profile and settings rows (Helsinki, EUR, `INV-{year}-{seq:3}`) with the owner's ID;
+4. narrows every table's **create** permission to that user, so even an account created directly in
+   the Appwrite console cannot write workspace data.
+
+Change the password later in Console → *Auth* → *Users*, or through the app's
+`/forgot-password` page once SMTP is configured.
 
 There is no public sign-up anywhere in the application.
 
 ---
 
-## Email (optional)
+## Email
 
-1. Verify a sending domain in [Resend](https://resend.com).
-2. Set `RESEND_API_KEY` and `RESEND_FROM_EMAIL`.
-3. Optionally add a webhook pointing at `https://your-domain/api/webhooks/resend` with the events
-   `email.sent`, `email.delivered`, `email.bounced`, `email.failed`, and store the signing secret in
-   `RESEND_WEBHOOK_SECRET`.
+Email is optional: without Resend the app still creates, exports and stores invoices.
 
-Sending an invoice generates the PDF on the server, attaches it, stores a private copy in the
-`invoice-pdfs` bucket, marks the invoice as sent and writes an entry to the email history. A failed
-storage upload never blocks a sent email.
+1. Verify a sending domain in [Resend](https://resend.com) and create an API key.
+2. Put `RESEND_API_KEY` and `RESEND_FROM_EMAIL` in `.env.local`.
+3. Deploy the functions:
+
+   ```bash
+   npm run appwrite:functions
+   ```
+
+   This creates (or updates) both functions, stores the secrets as function variables, uploads the
+   code and waits for the build:
+
+   | Function | Trigger | Job |
+   | --- | --- | --- |
+   | `send-invoice` | signed-in users | sends the email through Resend with the PDF attached, writes `email_logs` |
+   | `resend-webhook` | anyone (Svix signature is the auth) | records `email.delivered`, `bounced`, `failed`, … |
+
+4. Point the Resend webhook at
+   `https://fra.cloud.appwrite.io/v1/functions/resend-webhook/executions`, subscribe to
+   `email.sent`, `email.delivered`, `email.bounced` and `email.failed`, and copy the signing secret
+   into `RESEND_WEBHOOK_SECRET` before re-running `npm run appwrite:functions`.
+
+Sending an invoice generates the PDF in the browser, uploads it to the private `invoice-pdfs` bucket,
+marks the invoice as sent and writes an email-history entry. A failed upload never blocks a sent email.
 
 ### Password reset emails
 
-Appwrite sends verification and recovery emails through an SMTP provider you configure in
+Appwrite sends recovery emails through the SMTP provider configured in
 Messaging → Providers → Email. Resend works: host `smtp.resend.com`, port `465`, user `resend`,
-password = your Resend API key. Until that is configured, use the Appwrite console to set a new
-password.
+password = your Resend API key. Until then, set passwords from the Appwrite console.
 
 ---
 
-## Deployment
+## Deployment (GitHub Pages)
 
-The repository is a standard Next.js app: connect it to a Git host, provide the environment
-variables, and deploy.
+Pages is the production host, served from a project sub-path.
 
-### Appwrite Sites (GitHub)
+1. **Repository settings** → *Pages* → *Source*: **GitHub Actions**.
+2. Push to `main`. `.github/workflows/deploy.yml` typechecks, lints, runs the unit tests, builds the
+   static export and publishes `out/`.
+3. The workflow supplies the public environment values, including
+   `NEXT_PUBLIC_BASE_PATH=/invoicesmaster` — the same path as the repository name. If you rename the
+   repository (or attach a custom domain), update that value and `NEXT_PUBLIC_APP_URL`.
+4. Add the production hostname under Appwrite → *Platforms* → *Web*.
 
-1. Push the repository to GitHub.
-2. Appwrite Console → *Sites* → *Import from Git* → choose the repository and branch.
-3. Framework: **Next.js**. Install command `npm install`, build command `npm run build`.
-4. Add the environment variables from the table above (including `APPWRITE_API_KEY` and
-   `SETUP_SECRET`).
-5. Deploy, then add the resulting domain to **Apps → Web** in Appwrite so the browser SDK is allowed
-   to call the project.
-6. Set `NEXT_PUBLIC_APP_URL` to the deployed URL and redeploy.
+The workflow copies `out/404/index.html` to `out/404.html` (GitHub Pages serves it for unknown paths)
+and writes `.nojekyll` so the `_next` directory is published.
 
-Every push to the connected branch redeploys automatically.
+### Other static hosts
 
-### Any Node host
-
-The app is a normal Next.js server (Node 22). Any host that runs `npm run build` + `npm start` and
-lets you set environment variables works. Required build-time values: the `NEXT_PUBLIC_*` keys.
-Required runtime values: `APPWRITE_API_KEY`, `SETUP_SECRET`, and the Resend keys if email is enabled.
+Any host that serves the contents of `out/` works: Netlify, Cloudflare Pages, S3, Appwrite Sites.
+Build with the same public variables and set `NEXT_PUBLIC_BASE_PATH` to the sub-path you serve from
+(empty for a domain root).
 
 ### Post-deploy checklist
 
-- [ ] `/setup` created the owner account (or returns "already exists")
-- [ ] `SETUP_SECRET` removed from the environment
-- [ ] The production hostname is registered under Appwrite → Apps → Web
-- [ ] Sign in, create a client and an invoice, then confirm rows appear in Appwrite → Databases
-- [ ] Reload in a private window: the invoice is pulled back from Appwrite
-- [ ] PDF download and "Save PDF to cloud" both succeed
-- [ ] Email the invoice to yourself (if Resend is configured)
+- [ ] The production hostname is registered under Appwrite → *Platforms* → *Web*
+- [ ] Sign in with the owner account
+- [ ] Create a client and an invoice; rows appear in Appwrite → *Databases*
+- [ ] Reload in a private window (empty IndexedDB): data is pulled back from Appwrite
+- [ ] "Save PDF to cloud" stores an object in the `invoice-pdfs` bucket
+- [ ] An invoice detail URL is shareable: `/invoice/?id=…`
+- [ ] Email the invoice to yourself (if Resend is configured), then check delivery events
 
 ---
 
@@ -216,32 +262,35 @@ Required runtime values: `APPWRITE_API_KEY`, `SETUP_SECRET`, and the Resend keys
 
 * The service worker precaches the app shell, icons and the Montserrat fonts, so PDF generation also
   works offline after the first visit.
+* Next.js route payloads (`*.txt`) are cached, so client-side navigation keeps working offline. If a
+  payload was never cached, the router falls back to a full page load; the worker redirects those
+  payload URLs back to the real route and serves the cached page.
 * Creating, editing and deleting work offline; changes queue in the outbox with a visible "N pending"
   indicator.
 * Reconnecting flushes the queue. Nothing is lost if the tab is closed first — the outbox lives in
   IndexedDB.
-* A service worker is registered **in production builds only**, so development is never served from a
-  stale cache.
+* The worker is registered **in production builds only**, so `next dev` is never served from a stale
+  cache.
 * Signed-out caches are purged on sign-out so authenticated HTML is never left behind.
 
 ---
 
 ## Security model
 
-* **Per-row permissions.** Every row is created with
-  `read/update/delete("user:<ownerId>")`. Appwrite enforces those rules on every request, so another
-  account — even one that exists in the project — sees nothing.
-* **Creation rights.** Table-level create permission is narrowed to the owner after setup, so a stray
-  account cannot insert rows at all.
-* **Route handlers** verify a short-lived JWT (`Authorization: Bearer …`) minted by the browser, then
-  use a client bound to that JWT. Appwrite's permission checks apply inside the handler too — the
-  server never gains broader access than the user.
-* **The API key stays server-side.** It is only used by `/api/setup` and the Resend webhook.
+* **No server, no server secrets.** The deployed site is HTML, CSS, JS, fonts and icons. The Appwrite
+  API key exists only in the provisioning scripts and in Appwrite Function variables.
+* **Appwrite Auth** issues the session in the browser; every row request is made as that user.
+* **Per-row permissions.** Every row is created with `read/update/delete("user:<ownerId>")`. Appwrite
+  enforces those rules on every request, so another account — even one that exists in the project —
+  sees nothing.
+* **Creation rights.** Table-level create permission is narrowed to the owner, so a stray account
+  cannot insert rows at all.
+* **Functions run with their own scoped key**, which is how email logs and webhook updates are
+  written; `resend-webhook` authenticates callers with the Svix signature instead of a session.
 * **No sign-up UI, no anonymous access, no public file URLs.** PDFs live in a private bucket with
   per-file permissions.
-* **Route protection** happens in the client guard plus the JWT checks in every route handler.
-  Server-rendered HTML contains no workspace data — pages are shells filled from IndexedDB — so a
-  direct request to a protected URL yields nothing.
+* **Route protection** happens in the client guard. Pre-rendered HTML contains no workspace data, so a
+  direct request to a protected URL yields an empty shell.
 
 ---
 
@@ -268,12 +317,15 @@ Format tokens: `{prefix}`, `{year}`, `{seq}`, `{seq:3}` (zero-padded). Default `
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Development server on port 3000 |
-| `npm run build` / `npm start` | Production build and server |
+| `npm run build` | Static export into `out/` |
+| `npm run preview` | Serve the built `out/` on port 3000, like Pages |
 | `npm run appwrite:setup` | Provision database, tables, indexes and bucket (idempotent) |
+| `npm run appwrite:owner -- --email … --password …` | Create the single owner, seed rows, lock create permissions |
+| `npm run appwrite:functions` | Create/update both Appwrite Functions and store their secrets |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
 | `npm test` | Vitest unit tests (money maths, VAT, discounts, numbering, status, reports, PDF) |
-| `npm run test:e2e` | Playwright flows (needs `npx playwright install chromium`) |
+| `npm run test:e2e` | Playwright flows against the static build (needs `npx playwright install chromium`) |
 | `npm run icons` | Regenerate PWA icons from the logo |
 
 ---
@@ -284,23 +336,32 @@ Format tokens: `{prefix}`, `{year}`, `{seq}`, `{seq:3}` (zero-padded). Default `
 The database exists but a table or column is missing. Run the script again; it adds what is absent.
 
 **Login fails with a network/permission error.**
-The hostname is not registered in Appwrite → Apps → Web, or the endpoint/project ID do not match the
-project region.
+The hostname is not registered in Appwrite → *Platforms* → *Web*, or the endpoint/project ID do not
+match the project region.
 
-**"Unauthorized" from an API route.**
-The JWT expired or the session was revoked. Reload the page; the app mints a new token automatically.
+**The site loads but every asset 404s on Pages.**
+`NEXT_PUBLIC_BASE_PATH` does not match the URL prefix (`/invoicesmaster`). Fix it in the workflow and
+redeploy.
 
-**Data appears on one device but not another.**
-Wait for the sync indicator to show *Synced*, then reload. If a conflict chip appears, resolve it from
-Settings → Data & sync.
+**A detail page shows "not found" or an empty shell after a refresh on Pages.**
+Pages has no server rewrites; detail pages must use the query-string routes (`/invoice/?id=…`,
+`/invoice/edit/?id=…`, `/client/?id=…`). Old path-style links (`/invoices/<id>`) are not used.
 
 **"Invoice number … is already used on another device."**
 An issued invoice collided with one issued elsewhere while offline. Duplicate the invoice and issue it
 with the new number; the original keeps its record.
 
+**"Email is not configured yet" when sending.**
+`RESEND_API_KEY` / `RESEND_FROM_EMAIL` were missing when `appwrite:functions` ran. Add them to
+`.env.local` and run it again — the values are stored as function variables, not baked into the site.
+
 **Nothing renders from the cache when offline.**
-Open the app once while online so the service worker can precache the shell, and make sure you are
-running a production build — the worker is disabled in `next dev`.
+Open the app once while online so the worker can precache the shell, and make sure you are looking at
+a production build — the worker is disabled in `next dev`.
+
+**Delivery events never appear in the email log.**
+Check the Resend webhook URL (`…/v1/functions/resend-webhook/executions`) and that
+`RESEND_WEBHOOK_SECRET` matches the endpoint's signing secret.
 
 ---
 

@@ -352,7 +352,7 @@ export default function ReportsPage() {
                     {filteredInvoices.map((invoice) => (
                       <TableRow key={invoice.id}>
                         <TableCell>
-                          <a href={`/invoices/${invoice.id}`} className="font-medium hover:text-primary">
+                          <a href={`/invoice?id=${invoice.id}`} className="font-medium hover:text-primary">
                             {invoice.invoice_number}
                           </a>
                         </TableCell>

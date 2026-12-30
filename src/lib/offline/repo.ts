@@ -884,6 +884,22 @@ export async function deletePayment(id: string): Promise<void> {
 /* Email logs                                                                  */
 /* -------------------------------------------------------------------------- */
 
+/** Records where the private copy of the PDF lives in Appwrite Storage. */
+export async function saveInvoicePdfPath(invoiceId: string, path: string): Promise<void> {
+  const db = await getDB();
+  const invoice = await db.get("invoices", invoiceId);
+  if (!invoice) return;
+  await db.put("invoices", {
+    ...invoice,
+    pdf_path: path,
+    updated_at: nowISO(),
+    version: nextVersion(invoice.version),
+    _pending: true,
+  });
+  await enqueue("invoices", invoiceId);
+  notifyChange();
+}
+
 export async function saveEmailLog(
   log: Omit<EmailLog, "created_at" | "updated_at" | "version" | "deleted_at" | "id"> & {
     id?: string;

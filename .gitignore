@@ -20,14 +20,15 @@ next-env.d.ts
 /blob-report/
 /.screenshots/
 
-# env files — never commit real credentials
+# local provisioning scratch
+.sites-env.txt
+
+# env files - never commit real credentials
 .env
 .env.local
 .env.*.local
 .env.production
 
-# netlify
-.netlify/
 
 # misc
 .DS_Store
@@ -36,6 +37,8 @@ Thumbs.db
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+opencode.json
 
 # editors
 .vscode/*

@@ -236,7 +236,7 @@ export default function ClientsPage() {
                         <AvatarInitial label={client.company_name || client.name} size="sm" />
                         <div className="min-w-0">
                           <Link
-                            href={`/clients/${client.id}`}
+                            href={`/client?id=${client.id}`}
                             className="block truncate font-medium hover:text-primary"
                           >
                             {client.company_name || client.name}

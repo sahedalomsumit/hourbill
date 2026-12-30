@@ -181,7 +181,7 @@ export default function InvoicesPage() {
     try {
       const copy = await duplicateInvoice(invoice.id);
       toast.success(`Draft ${copy.invoice_number} created`);
-      router.push(`/invoices/${copy.id}/edit`);
+      router.push(`/invoice/edit?id=${copy.id}`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not duplicate the invoice");
     }
@@ -316,7 +316,7 @@ export default function InvoicesPage() {
                     <TableRow key={invoice.id}>
                       <TableCell>
                         <Link
-                          href={`/invoices/${invoice.id}`}
+                          href={`/invoice?id=${invoice.id}`}
                           className="font-semibold hover:text-primary"
                         >
                           {invoice.invoice_number}
@@ -332,7 +332,7 @@ export default function InvoicesPage() {
                       </TableCell>
                       <TableCell className="max-w-[180px]">
                         <Link
-                          href={client ? `/clients/${client.id}` : "#"}
+                          href={client ? `/client?id=${client.id}` : "#"}
                           className="block truncate text-sm hover:text-primary"
                         >
                           {client?.company_name || client?.name || "—"}
@@ -377,13 +377,13 @@ export default function InvoicesPage() {
                               </DropdownMenuLabel>
                               <DropdownMenuSeparator />
                               <DropdownMenuItem asChild>
-                                <Link href={`/invoices/${invoice.id}`}>
+                                <Link href={`/invoice?id=${invoice.id}`}>
                                   <Eye /> View invoice
                                 </Link>
                               </DropdownMenuItem>
                               {isDraft ? (
                                 <DropdownMenuItem asChild>
-                                  <Link href={`/invoices/${invoice.id}/edit`}>
+                                  <Link href={`/invoice/edit?id=${invoice.id}`}>
                                     <Pencil /> Edit draft
                                   </Link>
                                 </DropdownMenuItem>

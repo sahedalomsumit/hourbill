@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { BASE_PATH } from "@/lib/constants";
 
 /** Registers the service worker in production builds only. */
 export function ServiceWorkerRegister() {
@@ -17,7 +18,9 @@ export function ServiceWorkerRegister() {
 
     const register = async () => {
       try {
-        const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+        // Scope defaults to the worker's own directory, which is exactly the
+        // app's base path — correct for a GitHub Pages project site too.
+        const registration = await navigator.serviceWorker.register(`${BASE_PATH}/sw.js`);
         if (registration.waiting) {
           registration.waiting.postMessage({ type: "SKIP_WAITING" });
         }

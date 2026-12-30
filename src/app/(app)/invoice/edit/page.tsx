@@ -1,7 +1,8 @@
 "use client";
 
+import { Suspense } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { InvoiceForm } from "@/components/invoices/invoice-form";
@@ -13,8 +14,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { InvoiceWithItems } from "@/types/db";
 
-export default function EditInvoicePage() {
-  const { id } = useParams<{ id: string }>();
+function EditInvoicePageContent() {
+  const id = useSearchParams().get("id") ?? "";
   const { user } = useAuth();
   const { data, loading } = useLocalQuery<InvoiceWithItems | null>(
     async () => (user ? getInvoice(id) : null),
@@ -75,5 +76,16 @@ export default function EditInvoicePage() {
       />
       <InvoiceForm invoice={data} />
     </div>
+  );
+}
+/**
+ * Detail pages live on query strings (?id=…) because the app is exported as
+ * static HTML — there is no server to render a dynamic route segment.
+ */
+export default function EditInvoicePage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading…</div>}>
+      <EditInvoicePageContent />
+    </Suspense>
   );
 }

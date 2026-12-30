@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -40,9 +40,8 @@ interface Data {
   payments: Payment[];
 }
 
-export default function ClientDetailPage() {
-  const params = useParams<{ id: string }>();
-  const id = params.id;
+function ClientDetailPageContent() {
+  const id = useSearchParams().get("id") ?? "";
   const router = useRouter();
   const { user } = useAuth();
   const [editOpen, setEditOpen] = useState(false);
@@ -228,7 +227,7 @@ export default function ClientDetailPage() {
                     <TableRow key={invoice.id}>
                       <TableCell>
                         <Link
-                          href={`/invoices/${invoice.id}`}
+                          href={`/invoice?id=${invoice.id}`}
                           className="font-medium hover:text-primary"
                         >
                           {invoice.invoice_number}
@@ -274,7 +273,7 @@ export default function ClientDetailPage() {
                       <p className="font-medium">{formatDate(payment.payment_date)}</p>
                       <p className="text-xs text-muted-foreground">
                         {PAYMENT_METHOD_LABELS[payment.method] ?? payment.method}
-                        {payment.reference ? ` · ${payment.reference}` : ""}
+                        {payment.reference ? ` Â· ${payment.reference}` : ""}
                       </p>
                     </div>
                     <span className="font-semibold text-success tabular-nums">
@@ -335,5 +334,16 @@ function MetricCard({
       </div>
       <p className="mt-2 text-lg font-bold tabular-nums">{value}</p>
     </Card>
+  );
+}
+/**
+ * Detail pages live on query strings (?id=…) because the app is exported as
+ * static HTML — there is no server to render a dynamic route segment.
+ */
+export default function ClientDetailPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading…</div>}>
+      <ClientDetailPageContent />
+    </Suspense>
   );
 }

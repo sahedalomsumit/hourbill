@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
   Archive,
@@ -42,12 +42,13 @@ import {
   issueInvoice,
   listInvoiceEmailLogs,
   listInvoicePayments,
+  saveInvoicePdfPath,
 } from "@/lib/offline/repo";
 import { PAYMENT_METHOD_LABELS } from "@/lib/invoices/status";
 import { formatCurrency } from "@/lib/utils/money";
 import { formatDate, formatDateTime } from "@/lib/utils/dates";
 import { downloadBlob, generateInvoicePdfBlob, printBlob } from "@/lib/pdf/client";
-import { appwriteFetch } from "@/lib/appwrite/client";
+import { storeInvoicePdf } from "@/lib/appwrite/storage";
 import type {
   Client,
   EmailLog,
@@ -85,8 +86,8 @@ interface Data {
 
 const EMPTY: Data = { invoice: null, client: null, profile: null, settings: null, payments: [], emails: [] };
 
-export default function InvoiceDetailPage() {
-  const { id } = useParams<{ id: string }>();
+function InvoiceDetailPageContent() {
+  const id = useSearchParams().get("id") ?? "";
   const router = useRouter();
   const { user, localMode, configured } = useAuth();
   const [emailOpen, setEmailOpen] = useState(false);
@@ -171,7 +172,7 @@ export default function InvoiceDetailPage() {
     withBusy(async () => {
       const copy = await duplicateInvoice(invoice.id);
       toast.success(`Draft ${copy.invoice_number} created`);
-      router.push(`/invoices/${copy.id}/edit`);
+      router.push(`/invoice/edit?id=${copy.id}`);
     });
 
   const handleConfirm = async () => {
@@ -218,7 +219,7 @@ export default function InvoiceDetailPage() {
             </span>
           </h1>
           <p className="text-sm text-muted-foreground">
-            Issued {formatDate(invoice.issue_date)} · Due {formatDate(invoice.due_date)} ·{" "}
+            Issued {formatDate(invoice.issue_date)} Â· Due {formatDate(invoice.due_date)} Â·{" "}
             {formatCurrency(invoice.total, invoice.currency)}
           </p>
         </div>
@@ -265,7 +266,7 @@ export default function InvoiceDetailPage() {
             <DropdownMenuContent align="end" className="w-52">
               {isDraft ? (
                 <DropdownMenuItem asChild>
-                  <Link href={`/invoices/${invoice.id}/edit`}>
+                  <Link href={`/invoice/edit?id=${invoice.id}`}>
                     <Pencil /> Edit draft
                   </Link>
                 </DropdownMenuItem>
@@ -277,17 +278,22 @@ export default function InvoiceDetailPage() {
                 <DropdownMenuItem
                   onSelect={() =>
                     withBusy(async () => {
-                      const response = await appwriteFetch(`/api/invoices/pdf?store=1`, {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ invoiceId: invoice.id }),
-                      });
-                      if (!response.ok) {
-                        const payload = (await response.json().catch(() => ({}))) as {
-                          error?: string;
-                        };
-                        throw new Error(payload.error ?? "Could not store the PDF");
+                      if (!user || !client || !profile || !settings) {
+                        throw new Error("Open the invoice again and retry");
                       }
+                      const blob = await generateInvoicePdfBlob({
+                        invoice,
+                        client,
+                        profile,
+                        settings,
+                      });
+                      const stored = await storeInvoicePdf(
+                        user.id,
+                        invoice.invoice_number,
+                        new Uint8Array(await blob.arrayBuffer()),
+                      );
+                      if (!stored) throw new Error("Appwrite is not configured");
+                      await saveInvoicePdfPath(invoice.id, stored.path);
                       toast.success("PDF copy saved to your private storage");
                     })
                   }
@@ -365,7 +371,7 @@ export default function InvoiceDetailPage() {
                         <p className="font-medium">{formatDate(payment.payment_date)}</p>
                         <p className="text-xs text-muted-foreground">
                           {PAYMENT_METHOD_LABELS[payment.method] ?? payment.method}
-                          {payment.reference ? ` · ${payment.reference}` : ""}
+                          {payment.reference ? ` Â· ${payment.reference}` : ""}
                         </p>
                       </div>
                       <span className="font-semibold text-success tabular-nums">
@@ -409,7 +415,7 @@ export default function InvoiceDetailPage() {
                       <p className="text-xs text-muted-foreground">{email.subject}</p>
                       <p className="text-2xs text-muted-foreground">
                         {formatDateTime(email.created_at)}
-                        {email.error ? ` · ${email.error}` : ""}
+                        {email.error ? ` Â· ${email.error}` : ""}
                       </p>
                     </li>
                   ))}
@@ -501,5 +507,16 @@ function Row({
         {value}
       </span>
     </div>
+  );
+}
+/**
+ * Detail pages live on query strings (?id=…) because the app is exported as
+ * static HTML — there is no server to render a dynamic route segment.
+ */
+export default function InvoiceDetailPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading…</div>}>
+      <InvoiceDetailPageContent />
+    </Suspense>
   );
 }

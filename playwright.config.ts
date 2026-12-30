@@ -23,13 +23,14 @@ export default defineConfig({
     // intentionally runs without Appwrite credentials (local mode). Playwright
     // passes this env block to the build as well, so the public keys are not
     // baked into the bundle.
-    command: "npm run build && npx next start -p 3200",
-    url: "http://127.0.0.1:3200/login",
+    command: "npm run build && node scripts/serve-static.mjs 3200 out",
+    url: "http://127.0.0.1:3200/login/",
     reuseExistingServer: true,
     timeout: 300_000,
     env: {
       NEXT_PUBLIC_APPWRITE_ENDPOINT: "",
       NEXT_PUBLIC_APPWRITE_PROJECT_ID: "",
+      NEXT_PUBLIC_BASE_PATH: "",
     },
   },
 });

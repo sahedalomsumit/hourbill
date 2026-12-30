@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { getAppwrite, clearAppwriteJwt } from "@/lib/appwrite/client";
+import { getAppwrite } from "@/lib/appwrite/client";
 import { APPWRITE_CONFIGURED, LOCAL_USER_ID } from "@/lib/constants";
 import { adoptLocalRecords, ensureUserDefaults, getDataCounts } from "@/lib/offline/repo";
 import { getDB } from "@/lib/offline/db";
@@ -96,7 +96,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Already signed out (or the session expired) — carry on.
       }
     }
-    clearAppwriteJwt();
     setUser(null);
     // Never leave authenticated HTML in the service worker cache.
     if (typeof caches !== "undefined") {

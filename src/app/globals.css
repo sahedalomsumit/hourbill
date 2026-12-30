@@ -1,0 +1,195 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Surfaces — light mode */
+    --background: 195 55% 98%;
+    --foreground: 215 35% 14%;
+    --card: 0 0% 100%;
+    --card-foreground: 215 35% 14%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 215 35% 14%;
+
+    /* Brand: Turquoise Blue #71C9CE → hsl(183 47% 62%) */
+    --primary: 183 47% 62%;
+    --primary-foreground: 215 45% 12%;
+
+    /* Light Turquoise #A6E3E9 → hsl(185 59% 78%) */
+    --secondary: 186 57% 92%;
+    --secondary-foreground: 215 40% 16%;
+
+    /* Pale Aqua #CBF1F5 */
+    --accent: 187 73% 88%;
+    --accent-foreground: 215 40% 16%;
+
+    --muted: 191 45% 95%;
+    --muted-foreground: 215 16% 40%;
+    --border: 190 30% 87%;
+    --input: 190 28% 84%;
+    --ring: 183 47% 52%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 160 68% 32%;
+    --success-foreground: 0 0% 100%;
+    --warning: 32 95% 44%;
+    --warning-foreground: 0 0% 100%;
+    --info: 199 89% 38%;
+    --info-foreground: 0 0% 100%;
+
+    --sidebar: 0 0% 100%;
+    --sidebar-foreground: 215 30% 18%;
+    --sidebar-muted: 215 16% 46%;
+    --sidebar-border: 190 30% 90%;
+
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    /* Deep navy / charcoal surfaces */
+    --background: 219 34% 8%;
+    --foreground: 210 30% 96%;
+    --card: 219 27% 12%;
+    --card-foreground: 210 30% 96%;
+    --popover: 219 28% 11%;
+    --popover-foreground: 210 30% 96%;
+
+    --primary: 183 47% 62%;
+    --primary-foreground: 219 45% 8%;
+
+    --secondary: 217 22% 19%;
+    --secondary-foreground: 186 65% 88%;
+
+    --accent: 217 24% 20%;
+    --accent-foreground: 186 65% 88%;
+
+    --muted: 218 22% 17%;
+    --muted-foreground: 215 18% 67%;
+    --border: 217 20% 22%;
+    --input: 217 20% 26%;
+    --ring: 183 47% 62%;
+
+    --destructive: 0 63% 52%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 158 55% 45%;
+    --success-foreground: 158 60% 96%;
+    --warning: 36 92% 55%;
+    --warning-foreground: 30 60% 10%;
+    --info: 199 80% 55%;
+    --info-foreground: 200 80% 96%;
+
+    --sidebar: 220 34% 6%;
+    --sidebar-foreground: 210 28% 92%;
+    --sidebar-muted: 215 16% 60%;
+    --sidebar-border: 217 20% 17%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  ::selection {
+    background-color: #a6e3e9;
+    color: #0f172a;
+  }
+
+  /* Consistent, accessible focus ring across the app */
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-semibold tracking-tight;
+  }
+
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+}
+
+@layer components {
+  /* Invoice paper is always light, in both themes — it mirrors the PDF. */
+  .invoice-paper {
+    background-color: #ffffff;
+    color: #0f172a;
+    color-scheme: light;
+  }
+
+  .invoice-paper a {
+    color: #0f766e;
+  }
+
+  .stat-value {
+    @apply text-2xl font-bold tracking-tight tabular-nums;
+  }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--border));
+    border-radius: 9999px;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .no-print,
+  aside,
+  header,
+  footer {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+  }
+
+  .print-area {
+    display: block !important;
+    box-shadow: none !important;
+    border: 0 !important;
+  }
+}

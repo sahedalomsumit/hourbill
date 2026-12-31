@@ -55,7 +55,7 @@ function EditInvoicePageContent() {
             </p>
             <div className="flex gap-2">
               <Button asChild>
-                <Link href={`/invoices/${data.id}`}>View invoice</Link>
+                <Link href={`/invoice?id=${data.id}`}>View invoice</Link>
               </Button>
               <Button asChild variant="outline">
                 <Link href="/invoices">All invoices</Link>

@@ -74,8 +74,9 @@ export function SyncProvider() {
   // afterwards so the cloud copy stays current without waiting for the timer.
   useEffect(() => {
     let timer: number | undefined;
-    const unsubscribe = onDataChange(() => {
+    const unsubscribe = onDataChange((source) => {
       void refreshPendingCount();
+      if (source === "remote") return;
       if (timer) window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         void sync();
@@ -113,6 +114,7 @@ export function useSync() {
     if (!sdk || !user) return;
     const result = await runSync(sdk.tables, sdk.databaseId, user.id);
     setReport(result);
+    return result;
   }, [user]);
 
   return useMemo(

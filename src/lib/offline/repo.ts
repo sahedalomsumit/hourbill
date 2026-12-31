@@ -26,16 +26,22 @@ import type { ClientFormValues, InvoiceFormValues, PaymentFormValues } from "@/s
 
 export const CHANGE_EVENT = "im:data-changed";
 
-export function notifyChange() {
+export type ChangeSource = "local" | "remote";
+
+export function notifyChange(source: ChangeSource = "local") {
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event(CHANGE_EVENT));
+    window.dispatchEvent(new CustomEvent<ChangeSource>(CHANGE_EVENT, { detail: source }));
   }
 }
 
-export function onDataChange(handler: () => void): () => void {
+export function onDataChange(handler: (source: ChangeSource) => void): () => void {
   if (typeof window === "undefined") return () => {};
-  window.addEventListener(CHANGE_EVENT, handler);
-  return () => window.removeEventListener(CHANGE_EVENT, handler);
+  const listener = (event: Event) => {
+    const source = event instanceof CustomEvent ? event.detail : "local";
+    handler(source === "remote" ? "remote" : "local");
+  };
+  window.addEventListener(CHANGE_EVENT, listener);
+  return () => window.removeEventListener(CHANGE_EVENT, listener);
 }
 
 function uuid(): string {
@@ -57,16 +63,26 @@ async function enqueue(
   operation: "upsert" | "delete" = "upsert",
 ): Promise<void> {
   const db = await getDB();
+  const tx = db.transaction("outbox", "readwrite");
+  const store = tx.objectStore("outbox");
+  const entries = await store.index("by-entity").getAll(entity);
+  const existing = entries.find(
+    (entry) => entry.entity === entity && entry.entity_id === entityId,
+  );
   const entry: OutboxEntry = {
-    id: uuid(),
+    ...(existing ?? {}),
+    id: existing?.id ?? uuid(),
     entity,
     entity_id: entityId,
+    // The local record is authoritative, so the latest operation wins.
     operation,
-    created_at: nowISO(),
-    attempts: 0,
-    last_error: null,
+    created_at: existing?.created_at ?? nowISO(),
+    attempts: existing?.attempts ?? 0,
+    last_error: existing?.last_error ?? null,
   };
-  await db.put("outbox", entry);
+  if (existing) await store.put(entry);
+  else await store.add(entry);
+  await tx.done;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -577,11 +593,17 @@ export async function updateInvoice(
     _pending: true,
   };
 
+  // Read existing items before opening the transaction: awaiting a separate
+  // IndexedDB request while the transaction is idle lets it auto-commit, which
+  // would make the subsequent writes fail with "The transaction has finished".
+  const existing = financialLock
+    ? []
+    : ((await db.getAllFromIndex("invoice_items", "by-invoice", id)) as LocalRecord<InvoiceItem>[]);
+
   const tx = db.transaction(["invoices", "invoice_items", "outbox"], "readwrite");
   await tx.objectStore("invoices").put(updated);
 
   if (!financialLock) {
-    const existing = (await db.getAllFromIndex("invoice_items", "by-invoice", id)) as LocalRecord<InvoiceItem>[];
     for (const item of existing) {
       if (item.deleted_at) continue;
       await tx.objectStore("invoice_items").put({

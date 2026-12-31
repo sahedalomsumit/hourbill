@@ -97,6 +97,34 @@ test.describe("Invoices Master — offline-first workspace", () => {
     await context.setOffline(false);
   });
 
+  test("edits a draft invoice and keeps it as a draft", async ({ page }) => {
+    await openWorkspace(page);
+    await addClient(page, "Nora Lind", "Lind Design", "nora@linddesign.fi");
+
+    await page.goto("/invoices/new");
+    await page.locator("#client_id").selectOption({ label: "Lind Design — Nora Lind" });
+    await page.getByLabel("Description for line 1").fill("Draft work");
+    await page.getByLabel("Quantity for line 1").fill("1");
+    await page.getByLabel("Unit price for line 1").fill("100");
+    await page.getByRole("button", { name: "Save as draft" }).click();
+    await page.waitForURL(/\/invoice\/?\?id=/);
+
+    const year = new Date().getFullYear();
+    await expect(page.getByRole("heading", { name: new RegExp(`INV-${year}-001`) })).toBeVisible();
+    await expect(page.getByText(/Issued .* · Due /)).toBeVisible();
+
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: /Edit draft/i }).click();
+    await page.waitForURL(/\/invoice\/edit\/?\?id=/);
+
+    await page.getByLabel("Description for line 1").fill("Revised work");
+    await page.getByRole("button", { name: /^Save invoice$/i }).click();
+    await page.waitForURL(/\/invoice\/?\?id=/);
+
+    await expect(page.getByText("Revised work").first()).toBeVisible();
+    await expect(page.getByText("Draft").first()).toBeVisible();
+  });
+
   test("settings persist the theme and profile", async ({ page }) => {
     await openWorkspace(page);
     await page.goto("/settings");

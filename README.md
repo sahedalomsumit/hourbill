@@ -83,10 +83,11 @@ Static export means the deployment is just files:
   a static export cannot pre-render an unknown dynamic segment.
 * **IndexedDB is the read/write source.** A durable outbox records each change and is flushed on load,
   1.2 s after a local change, on reconnect and every 60 s while anything is pending.
-* **Pulls** page through each table and merge by `version`; overlapping edits are recorded as conflicts
-  for you to resolve explicitly (keep mine / take theirs).
+* **Pulls** do a full table scan on first sync, then request rows changed since a per-table cursor;
+  a short overlap protects timestamp boundaries. Rows merge by `version`; overlapping edits are
+  recorded as conflicts for you to resolve explicitly (keep mine / take theirs).
 * **Appwrite row IDs are the local IDs**, so pushes are idempotent: re-running a failed push updates the
-  same row instead of creating a duplicate.
+  same row instead of creating a duplicate. The outbox coalesces repeated edits to the same record.
 
 ---
 

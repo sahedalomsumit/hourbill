@@ -29,7 +29,7 @@ import {
 import { formatCurrency } from "@/lib/utils/money";
 import { formatDate } from "@/lib/utils/dates";
 import { downloadCsv } from "@/lib/utils/csv";
-import { PAYMENT_METHOD_LABELS } from "@/lib/invoices/status";
+import { effectiveStatus, PAYMENT_METHOD_LABELS } from "@/lib/invoices/status";
 import type { Client, InvoiceWithItems, Payment, UserSettings } from "@/types/db";
 
 interface Data {
@@ -69,15 +69,25 @@ export default function ReportsPage() {
     [data.invoices, from, to, clientId, status, currency],
   );
 
+  // A status filter applies to invoices, so payments are limited to those
+  // invoices as well; otherwise "Collected" would include unrelated payments.
+  const statusInvoiceIds = useMemo(() => {
+    if (!status) return null;
+    return new Set(
+      data.invoices.filter((invoice) => effectiveStatus(invoice) === status).map((invoice) => invoice.id),
+    );
+  }, [data.invoices, status]);
+
   const filteredPayments = useMemo(() => {
     return data.payments.filter((payment) => {
       if (from && payment.payment_date < from) return false;
       if (to && payment.payment_date > to) return false;
       if (clientId && payment.client_id !== clientId) return false;
       if (currency && payment.currency !== currency) return false;
+      if (statusInvoiceIds && !statusInvoiceIds.has(payment.invoice_id)) return false;
       return true;
     });
-  }, [data.payments, from, to, clientId, currency]);
+  }, [data.payments, from, to, clientId, currency, statusInvoiceIds]);
 
   const summary = useMemo(
     () => summarise(filteredInvoices, data.clients, filteredPayments),

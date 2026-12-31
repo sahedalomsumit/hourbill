@@ -273,7 +273,7 @@ function ClientDetailPageContent() {
                       <p className="font-medium">{formatDate(payment.payment_date)}</p>
                       <p className="text-xs text-muted-foreground">
                         {PAYMENT_METHOD_LABELS[payment.method] ?? payment.method}
-                        {payment.reference ? ` Â· ${payment.reference}` : ""}
+                        {payment.reference ? ` · ${payment.reference}` : ""}
                       </p>
                     </div>
                     <span className="font-semibold text-success tabular-nums">

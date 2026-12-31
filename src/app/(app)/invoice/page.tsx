@@ -219,7 +219,7 @@ function InvoiceDetailPageContent() {
             </span>
           </h1>
           <p className="text-sm text-muted-foreground">
-            Issued {formatDate(invoice.issue_date)} Â· Due {formatDate(invoice.due_date)} Â·{" "}
+            Issued {formatDate(invoice.issue_date)} · Due {formatDate(invoice.due_date)} ·{" "}
             {formatCurrency(invoice.total, invoice.currency)}
           </p>
         </div>
@@ -371,7 +371,7 @@ function InvoiceDetailPageContent() {
                         <p className="font-medium">{formatDate(payment.payment_date)}</p>
                         <p className="text-xs text-muted-foreground">
                           {PAYMENT_METHOD_LABELS[payment.method] ?? payment.method}
-                          {payment.reference ? ` Â· ${payment.reference}` : ""}
+                          {payment.reference ? ` · ${payment.reference}` : ""}
                         </p>
                       </div>
                       <span className="font-semibold text-success tabular-nums">
@@ -415,7 +415,7 @@ function InvoiceDetailPageContent() {
                       <p className="text-xs text-muted-foreground">{email.subject}</p>
                       <p className="text-2xs text-muted-foreground">
                         {formatDateTime(email.created_at)}
-                        {email.error ? ` Â· ${email.error}` : ""}
+                        {email.error ? ` · ${email.error}` : ""}
                       </p>
                     </li>
                   ))}

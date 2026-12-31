@@ -66,9 +66,13 @@ export function SyncIndicator({ compact = false }: { compact?: boolean }) {
   const handleSyncNow = async () => {
     setBusy(true);
     try {
-      await syncNow();
+      const report = await syncNow();
       await loadConflicts();
-      toast.success("Sync finished");
+      if (report?.ok) {
+        toast.success("Sync finished");
+      } else {
+        toast.error(report?.error ?? "Sync failed");
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Sync failed");
     } finally {

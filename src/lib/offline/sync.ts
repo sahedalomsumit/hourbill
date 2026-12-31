@@ -39,6 +39,9 @@ const PULL_ORDER: SyncEntity[] = [
 ];
 
 const PAGE_SIZE = 100;
+// Re-read a small overlap so equal timestamps and clock precision differences
+// cannot cause a row at the cursor boundary to be skipped.
+const PULL_OVERLAP_MS = 2 * 60 * 1000;
 
 function newId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
@@ -450,16 +453,23 @@ async function pullAll(ctx: PushContext): Promise<number> {
   let pulled = 0;
   for (const entity of PULL_ORDER) {
     const mapping = TABLES[entity];
-    for (let offset = 0; ; offset += PAGE_SIZE) {
+    const cursorKey = `pull_cursor:${entity}`;
+    const cursor = await getMeta<string>(cursorKey);
+    const scanStartedAt = nowISO();
+    const since = cursor ? new Date(new Date(cursor).getTime() - PULL_OVERLAP_MS).toISOString() : null;
+    let offset = 0;
+    let latest = cursor && cursor > scanStartedAt ? cursor : scanStartedAt;
+    for (;;) {
       let rows;
       try {
         const result = await ctx.tables.listRows({
           databaseId: ctx.databaseId,
           tableId: mapping.table,
           queries: [
+            ...(since ? [Query.greaterThan("updated_at", since)] : []),
             Query.limit(PAGE_SIZE),
             Query.offset(offset),
-            Query.orderAsc("$id"),
+            Query.orderAsc("updated_at"),
           ],
         });
         rows = result.rows as unknown as Record<string, unknown>[];
@@ -475,9 +485,16 @@ async function pullAll(ctx: PushContext): Promise<number> {
       }
 
       pulled += rows.length;
-      await mergeRemote(entity, rows.map(fromRow));
+      const records = rows.map(fromRow);
+      await mergeRemote(entity, records);
+      for (const row of records) {
+        const updatedAt = String(row.updated_at ?? "");
+        if (updatedAt && (!latest || updatedAt > latest)) latest = updatedAt;
+      }
       if (rows.length < PAGE_SIZE) break;
+      offset += PAGE_SIZE;
     }
+    if (latest) await setMeta(cursorKey, latest);
   }
   return pulled;
 }
@@ -522,7 +539,7 @@ export async function runSync(
         lastError: push.errors[0] ?? null,
         pendingCount: pending,
       });
-      notifyChange();
+      notifyChange("remote");
       return {
         ok: push.errors.length === 0,
         pushed: push.pushed,
@@ -597,7 +614,7 @@ export async function resolveConflict(
 
   await db.put("conflicts", { ...conflict, resolved: true });
   await refreshPendingCount();
-  notifyChange();
+  notifyChange("remote");
 }
 
 export async function countPending(): Promise<number> {

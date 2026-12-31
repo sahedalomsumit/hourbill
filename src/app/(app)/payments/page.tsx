@@ -55,8 +55,8 @@ export default function PaymentsPage() {
       if (!user) return { payments: [], invoices: [], clients: [] };
       const [payments, invoices, clients] = await Promise.all([
         listPayments(user.id),
-        listInvoices(user.id, { includeArchived: true }),
-        listClients(user.id, { includeArchived: true }),
+        listInvoices(user.id),
+        listClients(user.id),
       ]);
       return { payments, invoices, clients };
     },
@@ -193,6 +193,74 @@ export default function PaymentsPage() {
               }
             />
           ) : (
+            <>
+              <div className="space-y-2 sm:hidden">
+                {rows.map((payment) => {
+                  const invoice = invoiceById.get(payment.invoice_id);
+                  const client = clientById.get(payment.client_id);
+                  return (
+                    <div
+                      key={payment.id}
+                      className="rounded-lg border border-border/70 bg-muted/20 p-3"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          {invoice ? (
+                            <Link
+                              href={`/invoice?id=${invoice.id}`}
+                              className="font-medium hover:text-primary"
+                            >
+                              {invoice.invoice_number}
+                            </Link>
+                          ) : (
+                            <span className="text-muted-foreground">Payment</span>
+                          )}
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                            {client ? client.name || "—" : "—"} · {formatDate(payment.payment_date)}
+                          </p>
+                          {payment.reference ? (
+                            <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                              {payment.reference}
+                            </p>
+                          ) : null}
+                        </div>
+                        <p className="shrink-0 text-sm font-semibold text-success tabular-nums">
+                          +{formatCurrency(payment.amount, payment.currency)}
+                        </p>
+                      </div>
+                      <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+                        <Badge variant="neutral">
+                          {PAYMENT_METHOD_LABELS[payment.method] ?? payment.method}
+                        </Badge>
+                        <div className="flex items-center gap-0.5">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Edit payment"
+                            onClick={() => {
+                              setEditing(payment);
+                              setDialogOpen(true);
+                            }}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Delete payment"
+                            className="text-muted-foreground hover:text-destructive"
+                            onClick={() => setDeleting(payment)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="hidden sm:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -272,6 +340,8 @@ export default function PaymentsPage() {
                 })}
               </TableBody>
             </Table>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

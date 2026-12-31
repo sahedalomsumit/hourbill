@@ -41,7 +41,7 @@ export function Topbar() {
   useEffect(() => setOpen(false), [pathname]);
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border/80 bg-background/90 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/70 sm:px-6">
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border/80 bg-background/90 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/70 sm:gap-3 sm:px-6">
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>
           <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open navigation">
@@ -50,22 +50,22 @@ export function Topbar() {
         </SheetTrigger>
         <SheetContent className="p-0">
           <SheetTitle className="sr-only">Navigation</SheetTitle>
-          <div className="p-2">
+          <div className="h-full overflow-y-auto p-2">
             <SidebarContent onNavigate={() => setOpen(false)} />
           </div>
         </SheetContent>
       </Sheet>
 
-      <Link href={isTracker ? "/time-tracker?workspace=tracker" : "/dashboard?workspace=invoices"} className="flex items-center gap-2 lg:hidden" aria-label={isTracker ? "Time Tracker dashboard" : "Hour Bill dashboard"}>
-        <LogoMark size={26} />
-        <span className="text-sm font-bold">{isTracker ? "Time Tracker" : "Hour Bill"}</span>
+      <Link href={isTracker ? "/time-tracker?workspace=tracker" : "/dashboard?workspace=invoices"} className="flex min-w-0 shrink-0 items-center gap-2 lg:hidden" aria-label={isTracker ? "Time Tracker dashboard" : "Hour Bill dashboard"}>
+        <LogoMark size={26} className="shrink-0" />
+        <span className="hidden whitespace-nowrap text-sm font-bold min-[360px]:inline">{isTracker ? "Time Tracker" : "Hour Bill"}</span>
       </Link>
 
       <div className="hidden min-w-0 lg:block">
         <h1 className="truncate text-lg font-semibold">{title}</h1>
       </div>
 
-      <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
         <div className="flex items-center rounded-lg border border-border bg-card p-0.5" aria-label="Workspace">
           <Link href="/dashboard?workspace=invoices" aria-current={!isTracker ? "page" : undefined} className={`flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors sm:px-3 ${!isTracker ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
             <FileText className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Invoices</span>

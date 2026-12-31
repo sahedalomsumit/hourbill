@@ -55,7 +55,7 @@ export function InvoiceForm({
     async () => {
       if (!user) return { clients: [], settings: null, profile: null };
       const [clients, settings, profile] = await Promise.all([
-        listClients(user.id, { includeArchived: false }),
+        listClients(user.id),
         getSettings(user.id),
         getProfile(user.id),
       ]);

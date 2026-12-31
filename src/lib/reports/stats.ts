@@ -61,7 +61,7 @@ export function summarise(
     outstanding,
     overdueCount: overdue.length,
     overdueAmount: sum(overdue.map((i) => balanceOf(i.total, i.amount_paid))),
-    clientCount: clients.filter((c) => !c.archived).length,
+    clientCount: clients.length,
     revenueThisMonth: sum(
       payments.filter((p) => monthKey(p.payment_date) === thisMonth).map((p) => p.amount),
     ),

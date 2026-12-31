@@ -18,7 +18,7 @@ const SheetContent = React.forwardRef<
     <SheetPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed inset-y-0 left-0 z-50 flex w-[86%] max-w-xs flex-col gap-4 border-r border-border bg-sidebar p-4 shadow-elevated transition ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left duration-200",
+        "fixed inset-y-0 left-0 z-50 flex w-[86%] max-w-xs flex-col gap-4 overflow-y-auto border-r border-border bg-sidebar p-4 shadow-elevated transition ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left duration-200",
         className,
       )}
       {...props}

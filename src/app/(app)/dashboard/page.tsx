@@ -42,8 +42,8 @@ export default function DashboardPage() {
     async () => {
       if (!user) return initial;
       const [invoices, clients, payments, emails, settings] = await Promise.all([
-        listInvoices(user.id, { includeArchived: false }),
-        listClients(user.id, { includeArchived: true }),
+        listInvoices(user.id),
+        listClients(user.id),
         listPayments(user.id),
         listEmailLogs(user.id),
         getSettings(user.id),

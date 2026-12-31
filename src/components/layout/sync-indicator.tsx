@@ -46,7 +46,10 @@ export function SyncIndicator({ compact = false }: { compact?: boolean }) {
         title="Appwrite is not configured, so data is stored only in this browser."
       >
         <CloudOff className="h-3.5 w-3.5" />
-        {compact ? "Local" : "Local only"}
+        <span className={compact ? "hidden sm:inline" : undefined}>
+          {compact ? "Local" : "Local only"}
+        </span>
+        {compact ? <span className="sr-only sm:hidden">Local only</span> : null}
       </Badge>
     );
   }
@@ -105,7 +108,7 @@ export function SyncIndicator({ compact = false }: { compact?: boolean }) {
                   : "text-info"
           } ${visual.icon === Loader2 ? "animate-spin" : ""}`}
         />
-        {visual.label}
+        {compact ? <span className="hidden sm:inline">{visual.label}</span> : visual.label}
       </button>
 
       <Dialog open={open} onOpenChange={setOpen}>

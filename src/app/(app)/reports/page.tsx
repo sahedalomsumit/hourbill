@@ -51,8 +51,8 @@ export default function ReportsPage() {
     async () => {
       if (!user) return { invoices: [], clients: [], payments: [], settings: null };
       const [invoices, clients, payments, settings] = await Promise.all([
-        listInvoices(user.id, { includeArchived: true }),
-        listClients(user.id, { includeArchived: true }),
+        listInvoices(user.id),
+        listClients(user.id),
         listPayments(user.id),
         getSettings(user.id),
       ]);
@@ -308,8 +308,8 @@ export default function ReportsPage() {
                     <TableRow>
                       <TableHead>Date</TableHead>
                       <TableHead>Invoice</TableHead>
-                      <TableHead>Client</TableHead>
-                      <TableHead>Method</TableHead>
+                      <TableHead className="hidden sm:table-cell">Client</TableHead>
+                      <TableHead className="hidden md:table-cell">Method</TableHead>
                       <TableHead className="text-right">Amount</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -321,10 +321,10 @@ export default function ReportsPage() {
                         <TableRow key={payment.id}>
                           <TableCell className="text-sm">{formatDate(payment.payment_date)}</TableCell>
                           <TableCell className="font-medium">{invoice?.invoice_number ?? "—"}</TableCell>
-                          <TableCell className="text-sm">
+                          <TableCell className="hidden text-sm sm:table-cell">
                             {client?.name || "—"}
                           </TableCell>
-                          <TableCell className="text-sm text-muted-foreground">
+                          <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
                             {PAYMENT_METHOD_LABELS[payment.method] ?? payment.method}
                           </TableCell>
                           <TableCell className="text-right font-semibold tabular-nums">
@@ -351,11 +351,11 @@ export default function ReportsPage() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Invoice</TableHead>
-                      <TableHead>Client</TableHead>
-                      <TableHead>Issued</TableHead>
+                      <TableHead className="hidden sm:table-cell">Client</TableHead>
+                      <TableHead className="hidden md:table-cell">Issued</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead className="text-right">Total</TableHead>
-                      <TableHead className="text-right">Balance</TableHead>
+                      <TableHead className="hidden text-right sm:table-cell">Balance</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -366,10 +366,10 @@ export default function ReportsPage() {
                             {invoice.invoice_number}
                           </a>
                         </TableCell>
-                        <TableCell className="max-w-[180px] truncate text-sm">
+                        <TableCell className="hidden max-w-[180px] truncate text-sm sm:table-cell">
                           {clientsById.get(invoice.client_id)?.name || "—"}
                         </TableCell>
-                        <TableCell className="text-sm text-muted-foreground">
+                        <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
                           {formatDate(invoice.issue_date)}
                         </TableCell>
                         <TableCell>
@@ -378,7 +378,7 @@ export default function ReportsPage() {
                         <TableCell className="text-right tabular-nums">
                           {formatCurrency(invoice.total, invoice.currency)}
                         </TableCell>
-                        <TableCell className="text-right tabular-nums">
+                        <TableCell className="hidden text-right tabular-nums sm:table-cell">
                           {formatCurrency(invoice.balance_due, invoice.currency)}
                         </TableCell>
                       </TableRow>

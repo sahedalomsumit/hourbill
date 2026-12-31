@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, Check, ChevronDown, CirclePlay, Clock3, FolderKanban, Pause, Plus, Tag, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -69,6 +69,20 @@ export default function TimeTrackerPage() {
   }, [entries, runningSince, description, project, projectName, ready]);
 
   const elapsed = runningSince ? Math.max(0, Math.floor((now - runningSince) / 1000)) : 0;
+  const baseTitleRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (baseTitleRef.current === null) baseTitleRef.current = document.title;
+    return () => {
+      if (baseTitleRef.current) document.title = baseTitleRef.current;
+    };
+  }, []);
+  useEffect(() => {
+    if (runningSince) {
+      document.title = `${formatDuration(elapsed)} · Timer running`;
+    } else if (baseTitleRef.current) {
+      document.title = baseTitleRef.current;
+    }
+  }, [runningSince, elapsed]);
   const today = new Date().toLocaleDateString();
   const todayTotal = useMemo(() => entries.filter((entry) => entry.day === today).reduce((sum, entry) => sum + entry.duration, 0) + elapsed, [entries, today, elapsed]);
   const weekTotal = useMemo(() => {
@@ -116,10 +130,10 @@ export default function TimeTrackerPage() {
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
             <label className="min-w-0 flex-1">
               <span className="sr-only">What are you working on?</span>
-              <input value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What are you working on?" className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring" />
+              <input value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What are you working on?" className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring sm:text-sm" />
             </label>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex">
-              <label className="relative flex h-11 min-w-0 items-center gap-2 rounded-lg border border-input bg-background px-3 text-sm lg:w-48">
+              <label className="relative flex h-11 min-w-0 items-center gap-2 rounded-lg border border-input bg-background px-3 text-base sm:text-sm lg:w-48">
                 <FolderKanban className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <select aria-label="Project type" value={project} onChange={(event) => setProject(event.target.value)} className="w-full appearance-none bg-transparent pr-5 outline-none">
                   <option value="">Select project type…</option>
@@ -127,7 +141,7 @@ export default function TimeTrackerPage() {
                 </select>
                 <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-muted-foreground" />
               </label>
-              <label className="relative flex h-11 min-w-0 items-center gap-2 rounded-lg border border-input bg-background px-3 text-sm lg:w-48">
+              <label className="relative flex h-11 min-w-0 items-center gap-2 rounded-lg border border-input bg-background px-3 text-base sm:text-sm lg:w-48">
                 <FolderKanban className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <select aria-label="Project name" value={projectName} onChange={(event) => setProjectName(event.target.value)} className="w-full appearance-none bg-transparent pr-5 outline-none">
                   <option value="">Select project…</option>

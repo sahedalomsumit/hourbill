@@ -281,7 +281,7 @@ export function InvoiceSettingsForm({ settings }: { settings: UserSettings }) {
             <Input id="invoice_start_number" type="number" min="1" {...form.register("invoice_start_number")} />
           </Field>
           <Field label="Default currency" htmlFor="default_currency">
-            <select id="default_currency" className="flex h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" {...form.register("default_currency")}>
+            <select id="default_currency" className="flex h-10 w-full rounded-lg border border-input bg-background px-3 text-base sm:text-sm" {...form.register("default_currency")}>
               {["EUR", "USD", "GBP", "SEK", "NOK", "DKK", "CHF", "CAD", "AUD", "BDT"].map((code) => (
                 <option key={code} value={code}>
                   {code}

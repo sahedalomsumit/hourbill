@@ -16,6 +16,7 @@ import {
   Pencil,
   Phone,
   Receipt,
+  Trash2,
   Wallet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -27,12 +28,22 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ClientFormDialog } from "@/components/clients/client-form-dialog";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useLocalQuery } from "@/hooks/use-local-query";
-import { listClients, listInvoices, listPayments, setClientArchived } from "@/lib/offline/repo";
+import { deleteClient, listClients, listInvoices, listPayments } from "@/lib/offline/repo";
 import { clientMetrics } from "@/lib/reports/stats";
 import { effectiveStatus, INVOICE_STATUS_LABELS, PAYMENT_METHOD_LABELS, statusTone } from "@/lib/invoices/status";
 import { formatCurrency } from "@/lib/utils/money";
 import { formatDate } from "@/lib/utils/dates";
 import type { Client, InvoiceWithItems, Payment } from "@/types/db";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 interface Data {
   client: Client | null;
@@ -45,13 +56,15 @@ function ClientDetailPageContent() {
   const router = useRouter();
   const { user } = useAuth();
   const [editOpen, setEditOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const { data, loading } = useLocalQuery<Data>(
     async () => {
       if (!user) return { client: null, invoices: [], payments: [] };
       const [clients, invoices, payments] = await Promise.all([
-        listClients(user.id, { includeArchived: true }),
-        listInvoices(user.id, { includeArchived: true }),
+        listClients(user.id),
+        listInvoices(user.id),
         listPayments(user.id),
       ]);
       return {
@@ -93,6 +106,22 @@ function ClientDetailPageContent() {
   const client = data.client;
   const metrics = clientMetrics(client.id, data.invoices, data.payments);
 
+  const handleDelete = async () => {
+    setDeleting(true);
+    try {
+      const result = await deleteClient(client.id);
+      if (!result.ok) {
+        toast.error(result.reason ?? "Could not delete client");
+      } else {
+        toast.success("Client deleted");
+        router.push("/clients");
+      }
+    } finally {
+      setDeleting(false);
+      setDeleteOpen(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
@@ -111,7 +140,6 @@ function ClientDetailPageContent() {
               <h1 className="text-xl font-bold tracking-tight">
                 {client.name || client.company_name}
               </h1>
-              {client.archived ? <Badge variant="neutral">Archived</Badge> : null}
             </div>
             {client.company_name ? (
               <p className="text-sm text-muted-foreground">{client.company_name}</p>
@@ -169,12 +197,10 @@ function ClientDetailPageContent() {
             <Button
               variant="outline"
               size="sm"
-              onClick={async () => {
-                await setClientArchived(client.id, !client.archived);
-                toast.success(client.archived ? "Client restored" : "Client archived");
-              }}
+              className="text-destructive hover:text-destructive"
+              onClick={() => setDeleteOpen(true)}
             >
-              {client.archived ? "Restore" : "Archive"}
+              <Trash2 className="h-4 w-4" /> Delete
             </Button>
           </div>
         </CardContent>
@@ -303,6 +329,24 @@ function ClientDetailPageContent() {
       </div>
 
       <ClientFormDialog open={editOpen} onOpenChange={setEditOpen} client={client} />
+
+      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this client?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {client.name || client.company_name} and all of their invoices, payments and history
+              will be removed. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction destructive disabled={deleting} onClick={() => void handleDelete()}>
+              Delete client
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

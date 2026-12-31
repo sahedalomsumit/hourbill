@@ -86,8 +86,8 @@ function DataSettings() {
   const exportBackup = async () => {
     if (!user) return;
     const [clients, invoices, payments, emailLogs, profile, settings] = await Promise.all([
-      listClients(user.id, { includeArchived: true }),
-      listInvoices(user.id, { includeArchived: true }),
+      listClients(user.id),
+      listInvoices(user.id),
       listPayments(user.id),
       listEmailLogs(user.id),
       getProfile(user.id),
@@ -116,8 +116,8 @@ function DataSettings() {
   const exportAllCsv = async () => {
     if (!user) return;
     const [clients, invoices] = await Promise.all([
-      listClients(user.id, { includeArchived: true }),
-      listInvoices(user.id, { includeArchived: true }),
+      listClients(user.id),
+      listInvoices(user.id),
     ]);
     downloadCsv("clients.csv", [
       ["Name", "Company", "Email", "Phone", "City", "Country", "VAT"],
@@ -400,7 +400,7 @@ function SettingsContent() {
       />
 
       <Tabs defaultValue={initialTab}>
-        <TabsList className="w-full justify-start overflow-x-auto">
+        <TabsList className="h-auto w-full flex-wrap justify-start sm:h-10 sm:flex-nowrap">
           <TabsTrigger value="profile">Profile & business</TabsTrigger>
           <TabsTrigger value="invoicing">Invoicing</TabsTrigger>
           <TabsTrigger value="payments">Payments</TabsTrigger>

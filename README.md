@@ -42,8 +42,8 @@ Resend.
 | Area | Highlights |
 | --- | --- |
 | Dashboard | Invoiced, collected, outstanding, overdue, client count, revenue this month and year, revenue chart, status breakdown, top clients, quick actions |
-| Invoices | Draft → Sent → Partially paid → Paid, with overdue derived from the due date; line items with per-line VAT, percentage or fixed discounts, five VAT treatments, nine currencies, duplicate, cancel, archive, payment history |
-| Clients | Full billing profile, invoice history, lifetime value, outstanding balance, archive, guarded delete |
+| Invoices | Draft → Sent → Partially paid → Paid, with overdue derived from the due date; line items with per-line VAT, percentage or fixed discounts, five VAT treatments, nine currencies, duplicate, cancel, delete, payment history |
+| Clients | Full billing profile, invoice history, lifetime value, outstanding balance, delete with related invoices and payments |
 | Payments | Partial and full payments, five methods, automatic balance and status recalculation |
 | Reports | Date/client/status/currency filters, invoiced vs collected, revenue by service, payment register, CSV export, print layout |
 | PDF | A4 invoices with embedded Montserrat, generated in the browser so it works offline; the same file is uploaded to Appwrite Storage for the record |

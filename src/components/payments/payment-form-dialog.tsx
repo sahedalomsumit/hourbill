@@ -41,8 +41,8 @@ export function PaymentFormDialog({
     async () => {
       if (!user) return { invoices: [], clients: [] };
       const [invoices, clients] = await Promise.all([
-        listInvoices(user.id, { includeArchived: true }),
-        listClients(user.id, { includeArchived: true }),
+        listInvoices(user.id),
+        listClients(user.id),
       ]);
       return { invoices, clients };
     },

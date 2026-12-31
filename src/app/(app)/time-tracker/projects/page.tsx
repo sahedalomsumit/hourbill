@@ -24,7 +24,7 @@ export default function ProjectsPage() {
   const router = useRouter();
   const { user } = useAuth();
   const { data: clients } = useLocalQuery<Client[]>(
-    async () => (user ? listClients(user.id, { includeArchived: false }) : []),
+    async () => (user ? listClients(user.id) : []),
     [user?.id],
     [],
   );

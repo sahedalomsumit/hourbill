@@ -5,8 +5,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
-  Archive,
-  ArchiveRestore,
   ArrowUpDown,
   Mail,
   Pencil,
@@ -19,7 +17,6 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
 import { AvatarInitial } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -32,7 +29,6 @@ import {
   listClients,
   listInvoices,
   listPayments,
-  setClientArchived,
 } from "@/lib/offline/repo";
 import { clientMetrics } from "@/lib/reports/stats";
 import { formatCurrency } from "@/lib/utils/money";
@@ -60,7 +56,6 @@ export default function ClientsPage() {
   const router = useRouter();
   const params = useSearchParams();
   const [search, setSearch] = useState("");
-  const [view, setView] = useState<"active" | "archived" | "all">("active");
   const [sort, setSort] = useState<"name" | "newest" | "outstanding">("name");
   const [dialogOpen, setDialogOpen] = useState(params.get("new") === "1");
   const [editing, setEditing] = useState<Client | null>(null);
@@ -70,8 +65,8 @@ export default function ClientsPage() {
     async () => {
       if (!user) return { clients: [], invoices: [], payments: [] };
       const [clients, invoices, payments] = await Promise.all([
-        listClients(user.id, { includeArchived: true }),
-        listInvoices(user.id, { includeArchived: true }),
+        listClients(user.id),
+        listInvoices(user.id),
         listPayments(user.id),
       ]);
       return { clients, invoices, payments };
@@ -84,9 +79,7 @@ export default function ClientsPage() {
 
   const rows = useMemo(() => {
     const query = search.trim().toLowerCase();
-    let filtered = data.clients.filter((client) => {
-      if (view === "active" && client.archived) return false;
-      if (view === "archived" && !client.archived) return false;
+    const filtered = data.clients.filter((client) => {
       if (!query) return true;
       return [client.name, client.company_name, client.email, client.city, client.country]
         .join(" ")
@@ -104,14 +97,8 @@ export default function ClientsPage() {
         b.client.name || b.client.company_name,
       );
     });
-    filtered = withMetrics.map((row) => row.client);
-    return { withMetrics, filtered };
-  }, [data, search, view, sort]);
-
-  const handleArchive = async (client: Client) => {
-    await setClientArchived(client.id, !client.archived);
-    toast.success(client.archived ? "Client restored" : "Client archived");
-  };
+    return { withMetrics, filtered: withMetrics.map((row) => row.client) };
+  }, [data, search, sort]);
 
   const handleDelete = async () => {
     if (!deleting) return;
@@ -166,20 +153,10 @@ export default function ClientsPage() {
             </div>
             <div className="flex gap-2">
               <Select
-                value={view}
-                onChange={(event) => setView(event.target.value as typeof view)}
-                aria-label="Filter clients"
-                className="w-[130px]"
-              >
-                <option value="active">Active</option>
-                <option value="archived">Archived</option>
-                <option value="all">All</option>
-              </Select>
-              <Select
                 value={sort}
                 onChange={(event) => setSort(event.target.value as typeof sort)}
                 aria-label="Sort clients"
-                className="w-[160px]"
+                className="w-full sm:w-[160px]"
               >
                 <option value="name">Sort: name</option>
                 <option value="newest">Sort: newest</option>
@@ -217,6 +194,73 @@ export default function ClientsPage() {
               }
             />
           ) : (
+            <>
+              <div className="space-y-2 sm:hidden">
+                {rows.withMetrics.map(({ client, metrics }) => (
+                  <div
+                    key={client.id}
+                    className="rounded-lg border border-border/70 bg-muted/20 p-3"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <AvatarInitial label={client.name || client.company_name} size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <Link
+                          href={`/client?id=${client.id}`}
+                          className="block truncate font-medium hover:text-primary"
+                        >
+                          {client.name || client.company_name}
+                        </Link>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {client.company_name ? client.company_name : client.city || "—"}
+                          {client.email ? ` · ${client.email}` : ""}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Edit ${client.name}`}
+                          onClick={() => {
+                            setEditing(client);
+                            setDialogOpen(true);
+                          }}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Delete ${client.name}`}
+                          onClick={() => setDeleting(client)}
+                          className="text-muted-foreground hover:text-destructive"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="mt-3 grid grid-cols-2 gap-2 rounded-md bg-background/60 px-3 py-2 text-xs">
+                      <div>
+                        <p className="text-muted-foreground">Invoiced</p>
+                        <p className="mt-0.5 font-semibold tabular-nums">
+                          {formatCurrency(metrics.totalInvoiced, currency)}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-muted-foreground">Outstanding</p>
+                        <p
+                          className={`mt-0.5 font-semibold tabular-nums ${
+                            metrics.outstanding > 0 ? "text-warning" : "text-muted-foreground"
+                          }`}
+                        >
+                          {formatCurrency(metrics.outstanding, currency)}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden sm:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -243,11 +287,6 @@ export default function ClientsPage() {
                           </Link>
                           <span className="text-xs text-muted-foreground">
                             {client.company_name ? client.company_name : client.city || "—"}
-                            {client.archived ? (
-                              <Badge variant="neutral" className="ml-2">
-                                Archived
-                              </Badge>
-                            ) : null}
                           </span>
                         </div>
                       </div>
@@ -293,18 +332,6 @@ export default function ClientsPage() {
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          aria-label={client.archived ? "Restore client" : "Archive client"}
-                          onClick={() => void handleArchive(client)}
-                        >
-                          {client.archived ? (
-                            <ArchiveRestore className="h-4 w-4" />
-                          ) : (
-                            <Archive className="h-4 w-4" />
-                          )}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
                           aria-label={`Delete ${client.name}`}
                           onClick={() => setDeleting(client)}
                           className="text-muted-foreground hover:text-destructive"
@@ -317,6 +344,8 @@ export default function ClientsPage() {
                 ))}
               </TableBody>
             </Table>
+              </div>
+            </>
           )}
           {!loading && rows.withMetrics.length > 0 ? (
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -334,9 +363,8 @@ export default function ClientsPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this client?</AlertDialogTitle>
             <AlertDialogDescription>
-              {deleting ? `${deleting.name || deleting.company_name} will be removed.` : ""} Clients
-              with invoices cannot be deleted — archive them instead so their financial history
-              stays intact.
+              {deleting ? `${deleting.name || deleting.company_name}` : "This client"} and all of
+              their invoices, payments and history will be removed. This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

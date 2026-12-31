@@ -160,15 +160,11 @@ export async function saveSettings(
 /* Clients                                                                     */
 /* -------------------------------------------------------------------------- */
 
-export async function listClients(
-  userId: string,
-  options: { includeArchived?: boolean } = {},
-): Promise<Client[]> {
+export async function listClients(userId: string): Promise<Client[]> {
   const db = await getDB();
   const rows = (await db.getAllFromIndex("clients", "by-user", userId)) as LocalRecord<Client>[];
   return rows
     .filter((c) => !c.deleted_at)
-    .filter((c) => (options.includeArchived ? true : !c.archived))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -214,43 +210,23 @@ export async function saveClient(
   return record;
 }
 
-export async function setClientArchived(id: string, archived: boolean): Promise<void> {
-  const db = await getDB();
-  const current = await db.get("clients", id);
-  if (!current) return;
-  await db.put("clients", {
-    ...current,
-    archived,
-    updated_at: nowISO(),
-    version: nextVersion(current.version),
-    _pending: true,
-  });
-  await enqueue("clients", id);
-  notifyChange();
-}
-
-/** Deletes only clients without invoices. Otherwise the caller must archive. */
+/** Deletes a client together with all of its invoices, line items and payments. */
 export async function deleteClient(id: string): Promise<{ ok: boolean; reason?: string }> {
   const db = await getDB();
-  const invoiceIds = await db.getAllKeysFromIndex("invoices", "by-client", id);
-  const liveInvoices = [];
-  for (const key of invoiceIds) {
-    const invoice = await db.get("invoices", key);
-    if (invoice && !invoice.deleted_at) liveInvoices.push(invoice);
-  }
-  if (liveInvoices.length > 0) {
-    return {
-      ok: false,
-      reason: "This client has invoices. Archive the client instead of deleting it.",
-    };
-  }
   const current = await db.get("clients", id);
   if (!current) return { ok: false, reason: "Client not found" };
+  const invoiceKeys = await db.getAllKeysFromIndex("invoices", "by-client", id);
+  for (const key of invoiceKeys) {
+    const invoice = await db.get("invoices", key);
+    if (invoice && !invoice.deleted_at) await deleteInvoice(String(key));
+  }
+  const latest = await db.get("clients", id);
+  if (!latest) return { ok: false, reason: "Client not found" };
   await db.put("clients", {
-    ...current,
+    ...latest,
     deleted_at: nowISO(),
     updated_at: nowISO(),
-    version: nextVersion(current.version),
+    version: nextVersion(latest.version),
     _pending: true,
   });
   await enqueue("clients", id, "delete");
@@ -507,10 +483,7 @@ export async function createInvoice(
   return { ...invoice, items };
 }
 
-export async function listInvoices(
-  userId: string,
-  options: { includeArchived?: boolean; withItems?: boolean } = {},
-): Promise<InvoiceWithItems[]> {
+export async function listInvoices(userId: string): Promise<InvoiceWithItems[]> {
   const db = await getDB();
   const [invoiceRows, itemRows] = await Promise.all([
     db.getAllFromIndex("invoices", "by-user", userId),
@@ -525,7 +498,6 @@ export async function listInvoices(
   }
   return (invoiceRows as LocalRecord<Invoice>[])
     .filter((inv) => !inv.deleted_at)
-    .filter((inv) => (options.includeArchived ? true : !inv.archived))
     .sort((a, b) => {
       if (a.issue_date === b.issue_date) return b.invoice_number.localeCompare(a.invoice_number);
       return b.issue_date.localeCompare(a.issue_date);
@@ -693,34 +665,21 @@ export async function cancelInvoice(id: string): Promise<void> {
   await setInvoiceStatus(id, "cancelled", { cancelled_at: nowISO() });
 }
 
-export async function archiveInvoice(id: string, archived = true): Promise<void> {
-  const db = await getDB();
-  const current = await db.get("invoices", id);
-  if (!current) return;
-  await db.put("invoices", {
-    ...current,
-    archived,
-    updated_at: nowISO(),
-    version: nextVersion(current.version),
-    _pending: true,
-  });
-  await enqueue("invoices", id);
-  notifyChange();
-}
-
-export async function deleteDraftInvoice(id: string): Promise<{ ok: boolean; reason?: string }> {
+/** Deletes an invoice together with its line items, payments and email logs. */
+export async function deleteInvoice(id: string): Promise<{ ok: boolean; reason?: string }> {
   const db = await getDB();
   const current = await db.get("invoices", id);
   if (!current) return { ok: false, reason: "Invoice not found" };
-  if (current.status !== "draft") {
-    return {
-      ok: false,
-      reason: "Issued invoices cannot be deleted. Cancel the invoice instead to preserve the audit trail.",
-    };
-  }
   const now = nowISO();
-  const items = (await db.getAllFromIndex("invoice_items", "by-invoice", id)) as LocalRecord<InvoiceItem>[];
-  const tx = db.transaction(["invoices", "invoice_items", "outbox"], "readwrite");
+  const [items, payments, emails] = await Promise.all([
+    db.getAllFromIndex("invoice_items", "by-invoice", id) as Promise<LocalRecord<InvoiceItem>[]>,
+    db.getAllFromIndex("payments", "by-invoice", id) as Promise<LocalRecord<Payment>[]>,
+    db.getAllFromIndex("email_logs", "by-invoice", id) as Promise<LocalRecord<EmailLog>[]>,
+  ]);
+  const tx = db.transaction(
+    ["invoices", "invoice_items", "payments", "email_logs", "outbox"],
+    "readwrite",
+  );
   await tx.objectStore("invoices").put({
     ...current,
     deleted_at: now,
@@ -737,7 +696,9 @@ export async function deleteDraftInvoice(id: string): Promise<{ ok: boolean; rea
     attempts: 0,
     last_error: null,
   } satisfies OutboxEntry);
+
   for (const item of items) {
+    if (item.deleted_at) continue;
     await tx.objectStore("invoice_items").put({
       ...item,
       deleted_at: now,
@@ -749,6 +710,44 @@ export async function deleteDraftInvoice(id: string): Promise<{ ok: boolean; rea
       id: uuid(),
       entity: "invoice_items",
       entity_id: item.id,
+      operation: "delete",
+      created_at: now,
+      attempts: 0,
+      last_error: null,
+    } satisfies OutboxEntry);
+  }
+  for (const payment of payments) {
+    if (payment.deleted_at) continue;
+    await tx.objectStore("payments").put({
+      ...payment,
+      deleted_at: now,
+      updated_at: now,
+      version: nextVersion(payment.version),
+      _pending: true,
+    });
+    await tx.objectStore("outbox").put({
+      id: uuid(),
+      entity: "payments",
+      entity_id: payment.id,
+      operation: "delete",
+      created_at: now,
+      attempts: 0,
+      last_error: null,
+    } satisfies OutboxEntry);
+  }
+  for (const email of emails) {
+    if (email.deleted_at) continue;
+    await tx.objectStore("email_logs").put({
+      ...email,
+      deleted_at: now,
+      updated_at: now,
+      version: nextVersion(email.version),
+      _pending: true,
+    });
+    await tx.objectStore("outbox").put({
+      id: uuid(),
+      entity: "email_logs",
+      entity_id: email.id,
       operation: "delete",
       created_at: now,
       attempts: 0,
@@ -1061,8 +1060,8 @@ export async function adoptLocalRecords(fromUserId: string, toUserId: string): P
 
 export async function getDataCounts(userId: string) {
   const [clients, invoices, payments] = await Promise.all([
-    listClients(userId, { includeArchived: true }),
-    listInvoices(userId, { includeArchived: true }),
+    listClients(userId),
+    listInvoices(userId),
     listPayments(userId),
   ]);
   return { clients: clients.length, invoices: invoices.length, payments: payments.length };

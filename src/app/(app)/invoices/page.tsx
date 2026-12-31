@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  Archive,
   Copy,
   Download,
   Eye,
@@ -22,7 +21,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
@@ -31,9 +29,8 @@ import { PaymentFormDialog } from "@/components/payments/payment-form-dialog";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useLocalQuery } from "@/hooks/use-local-query";
 import {
-  archiveInvoice,
   cancelInvoice,
-  deleteDraftInvoice,
+  deleteInvoice,
   duplicateInvoice,
   getProfile,
   getSettings,
@@ -91,7 +88,7 @@ export default function InvoicesPage() {
   const [sort, setSort] = useState<"newest" | "due" | "amount">("newest");
   const [payFor, setPayFor] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{
-    type: "delete" | "cancel" | "archive";
+    type: "delete" | "cancel";
     invoice: InvoiceWithItems;
   } | null>(null);
 
@@ -99,8 +96,8 @@ export default function InvoicesPage() {
     async () => {
       if (!user) return { invoices: [], clients: [], payments: [], profile: null, settings: null };
       const [invoices, clients, payments, profile, settings] = await Promise.all([
-        listInvoices(user.id, { includeArchived: true }),
-        listClients(user.id, { includeArchived: true }),
+        listInvoices(user.id),
+        listClients(user.id),
         listPayments(user.id),
         getProfile(user.id),
         getSettings(user.id),
@@ -191,18 +188,15 @@ export default function InvoicesPage() {
     if (!confirm) return;
     const { type, invoice } = confirm;
     if (type === "delete") {
-      const result = await deleteDraftInvoice(invoice.id);
+      const result = await deleteInvoice(invoice.id);
       if (result.ok) {
-        toast.success("Draft deleted");
+        toast.success("Invoice deleted");
       } else {
         toast.error(result.reason);
       }
-    } else if (type === "cancel") {
+    } else {
       await cancelInvoice(invoice.id);
       toast.success("Invoice cancelled");
-    } else {
-      await archiveInvoice(invoice.id, true);
-      toast.success("Invoice archived");
     }
     setConfirm(null);
   };
@@ -295,6 +289,80 @@ export default function InvoicesPage() {
               }
             />
           ) : (
+            <>
+              <div className="space-y-2 sm:hidden">
+                {filtered.map((invoice) => {
+                  const client = clientsById.get(invoice.client_id);
+                  const isDraft = invoice.status === "draft";
+                  return (
+                    <div
+                      key={invoice.id}
+                      className="rounded-lg border border-border/70 bg-muted/20 p-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <Link
+                            href={`/invoice?id=${invoice.id}`}
+                            className="font-semibold hover:text-primary"
+                          >
+                            {invoice.invoice_number}
+                          </Link>
+                          {invoice.reference ? (
+                            <p className="truncate text-xs text-muted-foreground">{invoice.reference}</p>
+                          ) : null}
+                          <p className="mt-1 truncate text-xs text-muted-foreground">
+                            {client ? (
+                              <Link href={`/client?id=${client.id}`} className="hover:text-primary">
+                                {client.name || "—"}
+                              </Link>
+                            ) : (
+                              "—"
+                            )}
+                            <span> · {formatDate(invoice.issue_date)}</span>
+                            <span> · Due {formatDate(invoice.due_date)}</span>
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          {invoice.balance_due > 0 && !isDraft && invoice.status !== "cancelled" ? (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label="Record payment"
+                              onClick={() => setPayFor(invoice.id)}
+                            >
+                              <Wallet className="h-4 w-4" />
+                            </Button>
+                          ) : null}
+                          <InvoiceMenu
+                            invoice={invoice}
+                            isDraft={isDraft}
+                            buttonClassName="h-10 w-10"
+                            onDownload={(item) => void handleDownload(item)}
+                            onDuplicate={(item) => void handleDuplicate(item)}
+                            onCancel={(item) => setConfirm({ type: "cancel", invoice: item })}
+                            onDelete={(item) => setConfirm({ type: "delete", invoice: item })}
+                          />
+                        </div>
+                      </div>
+                      <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+                        <InvoiceStatusBadge invoice={invoice} />
+                        <div className="text-right">
+                          <p className="text-sm font-semibold tabular-nums">
+                            {formatCurrency(invoice.total, invoice.currency)}
+                          </p>
+                          {invoice.balance_due > 0 && invoice.balance_due !== invoice.total ? (
+                            <p className="text-xs text-muted-foreground tabular-nums">
+                              Balance {formatCurrency(invoice.balance_due, invoice.currency)}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="hidden sm:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -321,11 +389,6 @@ export default function InvoicesPage() {
                         >
                           {invoice.invoice_number}
                         </Link>
-                        {invoice.archived ? (
-                          <Badge variant="neutral" className="ml-2">
-                            Archived
-                          </Badge>
-                        ) : null}
                         {invoice.reference ? (
                           <p className="text-xs text-muted-foreground">{invoice.reference}</p>
                         ) : null}
@@ -365,56 +428,14 @@ export default function InvoicesPage() {
                               <Wallet className="h-4 w-4" />
                             </Button>
                           ) : null}
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon-sm" aria-label="Invoice actions">
-                                <MoreHorizontal className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-52">
-                              <DropdownMenuLabel className="normal-case tracking-normal">
-                                {invoice.invoice_number}
-                              </DropdownMenuLabel>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem asChild>
-                                <Link href={`/invoice?id=${invoice.id}`}>
-                                  <Eye /> View invoice
-                                </Link>
-                              </DropdownMenuItem>
-                              {isDraft ? (
-                                <DropdownMenuItem asChild>
-                                  <Link href={`/invoice/edit?id=${invoice.id}`}>
-                                    <Pencil /> Edit draft
-                                  </Link>
-                                </DropdownMenuItem>
-                              ) : null}
-                              <DropdownMenuItem onSelect={() => void handleDownload(invoice)}>
-                                <Download /> Download PDF
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onSelect={() => void handleDuplicate(invoice)}>
-                                <Copy /> Duplicate
-                              </DropdownMenuItem>
-                              {!isDraft && invoice.status !== "cancelled" ? (
-                                <DropdownMenuItem onSelect={() => setConfirm({ type: "cancel", invoice })}>
-                                  <XCircle /> Cancel invoice
-                                </DropdownMenuItem>
-                              ) : null}
-                              <DropdownMenuItem onSelect={() => setConfirm({ type: "archive", invoice })}>
-                                <Archive /> Archive
-                              </DropdownMenuItem>
-                              {isDraft ? (
-                                <>
-                                  <DropdownMenuSeparator />
-                                  <DropdownMenuItem
-                                    destructive
-                                    onSelect={() => setConfirm({ type: "delete", invoice })}
-                                  >
-                                    <Trash2 /> Delete draft
-                                  </DropdownMenuItem>
-                                </>
-                              ) : null}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                          <InvoiceMenu
+                            invoice={invoice}
+                            isDraft={isDraft}
+                            onDownload={(item) => void handleDownload(item)}
+                            onDuplicate={(item) => void handleDuplicate(item)}
+                            onCancel={(item) => setConfirm({ type: "cancel", invoice: item })}
+                            onDelete={(item) => setConfirm({ type: "delete", invoice: item })}
+                          />
                         </div>
                       </TableCell>
                     </TableRow>
@@ -422,6 +443,8 @@ export default function InvoicesPage() {
                 })}
               </TableBody>
             </Table>
+              </div>
+            </>
           )}
           {!loading && filtered.length > 0 ? (
             <p className="text-xs text-muted-foreground">
@@ -441,31 +464,83 @@ export default function InvoicesPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {confirm?.type === "delete"
-                ? "Delete this draft?"
-                : confirm?.type === "cancel"
-                  ? "Cancel this invoice?"
-                  : "Archive this invoice?"}
+              {confirm?.type === "delete" ? "Delete this invoice?" : "Cancel this invoice?"}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirm?.type === "delete"
-                ? "Drafts can be deleted. Issued invoices can never be deleted, so their numbers and history stay intact."
-                : confirm?.type === "cancel"
-                  ? "The invoice keeps its number and financial record but stops counting as collectable. A cancellation record is stored for your audit trail."
-                  : "The invoice is hidden from the active list. It can be restored from Settings → Data."}
+                ? "This invoice, its line items and any recorded payments will be removed. This cannot be undone, and the invoice number will not be reused."
+                : "The invoice keeps its number and financial record but stops counting as collectable. A cancellation record is stored for your audit trail."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep it</AlertDialogCancel>
-            <AlertDialogAction
-              destructive={confirm?.type !== "archive"}
-              onClick={() => void runConfirm()}
-            >
-              {confirm?.type === "delete" ? "Delete draft" : confirm?.type === "cancel" ? "Cancel invoice" : "Archive"}
+            <AlertDialogAction destructive onClick={() => void runConfirm()}>
+              {confirm?.type === "delete" ? "Delete invoice" : "Cancel invoice"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+function InvoiceMenu({
+  invoice,
+  isDraft,
+  onDownload,
+  onDuplicate,
+  onCancel,
+  onDelete,
+  buttonClassName,
+}: {
+  invoice: InvoiceWithItems;
+  isDraft: boolean;
+  onDownload: (invoice: InvoiceWithItems) => void;
+  onDuplicate: (invoice: InvoiceWithItems) => void;
+  onCancel: (invoice: InvoiceWithItems) => void;
+  onDelete: (invoice: InvoiceWithItems) => void;
+  buttonClassName?: string;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label="Invoice actions" className={buttonClassName}>
+          <MoreHorizontal className="h-4 w-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuLabel className="normal-case tracking-normal">
+          {invoice.invoice_number}
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link href={`/invoice?id=${invoice.id}`}>
+            <Eye /> View invoice
+          </Link>
+        </DropdownMenuItem>
+        {isDraft ? (
+          <DropdownMenuItem asChild>
+            <Link href={`/invoice/edit?id=${invoice.id}`}>
+              <Pencil /> Edit draft
+            </Link>
+          </DropdownMenuItem>
+        ) : null}
+        <DropdownMenuItem onSelect={() => onDownload(invoice)}>
+          <Download /> Download PDF
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onDuplicate(invoice)}>
+          <Copy /> Duplicate
+        </DropdownMenuItem>
+        {!isDraft && invoice.status !== "cancelled" ? (
+          <DropdownMenuItem onSelect={() => onCancel(invoice)}>
+            <XCircle /> Cancel invoice
+          </DropdownMenuItem>
+        ) : null}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem destructive onSelect={() => onDelete(invoice)}>
+          <Trash2 /> Delete invoice
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

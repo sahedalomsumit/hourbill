@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
-  Archive,
   ArrowLeft,
   CheckCircle2,
   CloudUpload,
@@ -33,9 +32,8 @@ import { PaymentFormDialog } from "@/components/payments/payment-form-dialog";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useLocalQuery } from "@/hooks/use-local-query";
 import {
-  archiveInvoice,
   cancelInvoice,
-  deleteDraftInvoice,
+  deleteInvoice,
   duplicateInvoice,
   getClient,
   getInvoice,
@@ -95,7 +93,7 @@ function InvoiceDetailPageContent() {
   const [emailOpen, setEmailOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [confirm, setConfirm] = useState<"cancel" | "delete" | "archive" | null>(null);
+  const [confirm, setConfirm] = useState<"cancel" | "delete" | null>(null);
   const [busy, setBusy] = useState(false);
 
   const { data, loading } = useLocalQuery<Data>(
@@ -183,20 +181,15 @@ function InvoiceDetailPageContent() {
     if (confirm === "cancel") {
       await cancelInvoice(invoice.id);
       toast.success("Invoice cancelled");
-    } else if (confirm === "delete") {
-      const result = await deleteDraftInvoice(invoice.id);
+    } else {
+      const result = await deleteInvoice(invoice.id);
       if (!result.ok) {
         toast.error(result.reason);
       } else {
-        toast.success("Draft deleted");
+        toast.success("Invoice deleted");
         router.push("/invoices");
         return;
       }
-    } else {
-      await archiveInvoice(invoice.id, true);
-      toast.success("Invoice archived");
-      router.push("/invoices");
-      return;
     }
     setConfirm(null);
   };
@@ -209,7 +202,6 @@ function InvoiceDetailPageContent() {
         </Button>
         <span className="text-muted-foreground">/</span>
         <span className="text-sm font-medium">{invoice.invoice_number}</span>
-        {invoice.archived ? <Badge variant="neutral">Archived</Badge> : null}
         <InvoiceStatusBadge invoice={invoice} />
       </div>
 
@@ -307,22 +299,15 @@ function InvoiceDetailPageContent() {
                   <CloudUpload /> Save PDF to cloud
                 </DropdownMenuItem>
               ) : null}
-              <DropdownMenuItem onSelect={() => setConfirm("archive")}>
-                <Archive /> Archive invoice
-              </DropdownMenuItem>
               {invoice.status !== "cancelled" ? (
                 <DropdownMenuItem onSelect={() => setConfirm("cancel")}>
                   <XCircle /> Cancel invoice
                 </DropdownMenuItem>
               ) : null}
-              {isDraft ? (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem destructive onSelect={() => setConfirm("delete")}>
-                    <Trash2 /> Delete draft
-                  </DropdownMenuItem>
-                </>
-              ) : null}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem destructive onSelect={() => setConfirm("delete")}>
+                <Trash2 /> Delete invoice
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -472,24 +457,18 @@ function InvoiceDetailPageContent() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {confirm === "cancel"
-                ? "Cancel this invoice?"
-                : confirm === "delete"
-                  ? "Delete this draft?"
-                  : "Archive this invoice?"}
+              {confirm === "cancel" ? "Cancel this invoice?" : "Delete this invoice?"}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirm === "cancel"
                 ? "The invoice keeps its number and history, stops counting as collectable and is marked as a cancellation record."
-                : confirm === "delete"
-                  ? "Only drafts can be deleted. This cannot be undone, and the invoice number will not be reused."
-                  : "The invoice moves out of the active list. You can still find it when archives are included."}
+                : "This removes the invoice, its line items and any recorded payments. This cannot be undone, and the invoice number will not be reused."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep it</AlertDialogCancel>
-            <AlertDialogAction destructive={confirm !== "archive"} onClick={() => void handleConfirm()}>
-              {confirm === "cancel" ? "Cancel invoice" : confirm === "delete" ? "Delete draft" : "Archive"}
+            <AlertDialogAction destructive onClick={() => void handleConfirm()}>
+              {confirm === "cancel" ? "Cancel invoice" : "Delete invoice"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

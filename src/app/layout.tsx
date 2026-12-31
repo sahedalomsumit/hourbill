@@ -1,12 +1,15 @@
 import type { Metadata, Viewport } from "next";
-import { Montserrat } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 import { APP_DESCRIPTION, APP_NAME, APP_TAGLINE, BASE_PATH } from "@/lib/constants";
 
-const montserrat = Montserrat({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
+const montserrat = localFont({
+  src: [
+    { path: "../../public/fonts/Montserrat-Regular.ttf", weight: "400", style: "normal" },
+    { path: "../../public/fonts/Montserrat-SemiBold.ttf", weight: "600", style: "normal" },
+    { path: "../../public/fonts/Montserrat-Bold.ttf", weight: "700 800", style: "normal" },
+  ],
   variable: "--font-montserrat",
   display: "swap",
 });

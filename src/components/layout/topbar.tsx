@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { Menu, Plus, Search } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Clock3, FileText, Menu, Play, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -18,15 +18,25 @@ const TITLES: Record<string, string> = {
   payments: "Payments",
   reports: "Reports",
   settings: "Settings",
+  "time-tracker": "Time tracker",
 };
 
 export function Topbar() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const segments = pathname.split("/").filter(Boolean);
-  const title = TITLES[segments[0]] ?? "Invoices Master";
+  const isTracker = searchParams.get("workspace") === "tracker" ||
+    (searchParams.get("workspace") !== "invoices" && segments[0] === "time-tracker");
+  const title = segments[0] === "time-tracker" && segments[1] === "projects"
+      ? "Projects"
+      : segments[0] === "time-tracker" && segments[1] === "project-types"
+        ? "Project Types"
+      : isTracker
+        ? "Dashboard"
+      : TITLES[segments[0]] ?? "Invoices Master";
 
   useEffect(() => setOpen(false), [pathname]);
 
@@ -46,9 +56,9 @@ export function Topbar() {
         </SheetContent>
       </Sheet>
 
-      <Link href="/dashboard" className="flex items-center gap-2 lg:hidden" aria-label="Invoices Master">
+      <Link href={isTracker ? "/time-tracker?workspace=tracker" : "/dashboard?workspace=invoices"} className="flex items-center gap-2 lg:hidden" aria-label={isTracker ? "Time Tracker dashboard" : "Invoices Master dashboard"}>
         <LogoMark size={26} />
-        <span className="text-sm font-bold">Invoices Master</span>
+        <span className="text-sm font-bold">{isTracker ? "Time Tracker" : "Invoices Master"}</span>
       </Link>
 
       <div className="hidden min-w-0 lg:block">
@@ -56,12 +66,22 @@ export function Topbar() {
       </div>
 
       <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center rounded-lg border border-border bg-card p-0.5" aria-label="Workspace">
+          <Link href="/dashboard?workspace=invoices" aria-current={!isTracker ? "page" : undefined} className={`flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors sm:px-3 ${!isTracker ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+            <FileText className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Invoices</span>
+          </Link>
+          <Link href="/time-tracker?workspace=tracker" aria-current={isTracker ? "page" : undefined} className={`flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors sm:px-3 ${isTracker ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+            <Clock3 className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Time Tracker</span>
+          </Link>
+        </div>
         <form
           className="relative hidden md:block"
           onSubmit={(event) => {
             event.preventDefault();
-            if (search.trim()) {
-              router.push(`/invoices?q=${encodeURIComponent(search.trim())}`);
+            if (search.trim() && isTracker) {
+              window.dispatchEvent(new CustomEvent("tracker-search", { detail: search.trim() }));
+            } else if (search.trim()) {
+              router.push(`/invoices?q=${encodeURIComponent(search.trim())}${isTracker ? "&workspace=tracker" : ""}`);
             }
           }}
         >
@@ -69,22 +89,19 @@ export function Topbar() {
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search invoices…"
-            aria-label="Search invoices"
+            placeholder={isTracker ? "Search time entries…" : "Search invoices…"}
+            aria-label={isTracker ? "Search time entries" : "Search invoices"}
             className="h-9 w-44 rounded-lg border border-input bg-card pl-8 pr-3 text-sm placeholder:text-muted-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:w-56"
           />
         </form>
 
-        <div className="hidden sm:block">
-          <SyncIndicator compact />
-        </div>
+        <SyncIndicator compact />
 
         <ThemeToggle />
 
         <Button asChild size="sm" className="hidden sm:inline-flex">
-          <Link href="/invoices/new">
-            <Plus className="h-4 w-4" />
-            New invoice
+          <Link href={isTracker ? "/time-tracker?start=1&workspace=tracker" : "/invoices/new"}>
+            {isTracker ? <><Play className="h-4 w-4" /> Start timer</> : <><Plus className="h-4 w-4" /> New invoice</>}
           </Link>
         </Button>
       </div>

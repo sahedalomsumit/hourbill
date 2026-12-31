@@ -1,17 +1,9 @@
 "use client";
 
 import { useTheme } from "next-themes";
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils/cn";
 
 export function ThemeToggle({ compact = false }: { compact?: boolean }) {
@@ -20,46 +12,17 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
 
   useEffect(() => setMounted(true), []);
 
-  const options = [
-    { value: "dark", label: "Dark", icon: Moon },
-    { value: "light", label: "Light", icon: Sun },
-    { value: "system", label: "System", icon: Monitor },
-  ] as const;
-
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size={compact ? "icon-sm" : "icon"}
-          aria-label="Change theme"
-          className="text-muted-foreground hover:text-foreground"
-        >
-          {mounted && resolvedTheme === "dark" ? (
-            <Moon className="h-5 w-5" />
-          ) : (
-            <Sun className="h-5 w-5" />
-          )}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-40">
-        <DropdownMenuLabel>Appearance</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {options.map((option) => {
-          const Icon = option.icon;
-          return (
-            <DropdownMenuItem
-              key={option.value}
-              onSelect={() => setTheme(option.value)}
-              className={cn(theme === option.value && "bg-accent/70")}
-            >
-              <Icon className="h-4 w-4" />
-              {option.label}
-            </DropdownMenuItem>
-          );
-        })}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Button
+      variant="ghost"
+      size={compact ? "icon-sm" : "icon"}
+      aria-label={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} theme`}
+      title={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} theme`}
+      className="text-muted-foreground hover:text-foreground"
+      onClick={() => setTheme((mounted ? resolvedTheme : theme) === "dark" ? "light" : "dark")}
+    >
+      {mounted && resolvedTheme === "dark" ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
+    </Button>
   );
 }
 
@@ -68,16 +31,15 @@ export function ThemeSegmentedControl({
   onChange,
 }: {
   value: string;
-  onChange: (value: "dark" | "light" | "system") => void;
+  onChange: (value: "dark" | "light") => void;
 }) {
   const options = [
     { value: "dark", label: "Dark", icon: Moon },
     { value: "light", label: "Light", icon: Sun },
-    { value: "system", label: "System", icon: Monitor },
   ] as const;
 
   return (
-    <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Theme">
+    <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Theme">
       {options.map((option) => {
         const Icon = option.icon;
         const active = value === option.value;

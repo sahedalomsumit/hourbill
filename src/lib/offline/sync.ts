@@ -234,6 +234,38 @@ async function pushSequence(
   return { ok: false, error: "sequence-sync" };
 }
 
+async function upsertIgnoringUnknownAttributes(
+  ctx: PushContext,
+  tableId: string,
+  rowId: string,
+  initialData: Record<string, unknown>,
+): Promise<void> {
+  let data = { ...initialData };
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    try {
+      await ctx.tables.upsertRow({
+        databaseId: ctx.databaseId,
+        tableId,
+        rowId,
+        data,
+        permissions: ownerPermissions(ctx.userId),
+      });
+      return;
+    } catch (error) {
+      const message = (error as Error).message ?? "";
+      const match =
+        message.match(/Unknown attribute:\s*"([^"]+)"/i) ??
+        message.match(/Unknown attribute:\s*'([^']+)'/i) ??
+        message.match(/Unknown attribute:\s*([A-Za-z0-9_]+)/i);
+      const attribute = match?.[1];
+      if (!attribute || !(attribute in data)) throw error;
+      data = { ...data };
+      delete data[attribute];
+    }
+  }
+  throw new Error("Sync failed: too many unknown attributes");
+}
+
 async function pushEntry(
   ctx: PushContext,
   entry: OutboxEntry,
@@ -259,13 +291,7 @@ async function pushEntry(
   }
 
   try {
-    await ctx.tables.upsertRow({
-      databaseId: ctx.databaseId,
-      tableId: mapping.table,
-      rowId: entry.entity_id,
-      data,
-      permissions: ownerPermissions(ctx.userId),
-    });
+    await upsertIgnoringUnknownAttributes(ctx, mapping.table, entry.entity_id, data);
   } catch (error) {
     const code = (error as { code?: number }).code;
     const message = (error as Error).message ?? "Sync failed";
@@ -293,13 +319,7 @@ async function pushEntry(
       >;
 
       try {
-        await ctx.tables.upsertRow({
-          databaseId: ctx.databaseId,
-          tableId: mapping.table,
-          rowId: entry.entity_id,
-          data: toRowData(retryRow),
-          permissions: ownerPermissions(ctx.userId),
-        });
+        await upsertIgnoringUnknownAttributes(ctx, mapping.table, entry.entity_id, toRowData(retryRow));
       } catch (retryError) {
         return { ok: false, error: (retryError as Error).message, retryable: true };
       }
@@ -375,6 +395,12 @@ async function pushOutbox(ctx: PushContext): Promise<{ pushed: number; errors: s
 
 /* -------------------------------- pull ----------------------------------- */
 
+// Fields stored locally even when an older Appwrite table does not have them yet.
+const LOCAL_ONLY_FIELDS: Partial<Record<SyncEntity, string[]>> = {
+  user_settings: ["payment_accounts"],
+  invoices: ["project_type", "project_name", "payment_account_1", "payment_account_2"],
+};
+
 const CONFLICT_LABEL: Partial<Record<SyncEntity, string>> = {
   invoices: "invoice_number",
   clients: "name",
@@ -444,7 +470,11 @@ async function mergeRemote(entity: SyncEntity, rawRows: Record<string, unknown>[
     }
 
     if (remoteVersion >= localVersion) {
-      await db.put(store as never, toLocal(remote as never, now) as never);
+      const merged = { ...remote };
+      for (const field of LOCAL_ONLY_FIELDS[entity] ?? []) {
+        if (!(field in merged) && field in local) merged[field] = local[field];
+      }
+      await db.put(store as never, toLocal(merged as never, now) as never);
     }
   }
 }

@@ -14,7 +14,7 @@ import { FileText, Mail, Users, Wallet } from "lucide-react";
 
 function clientName(clients: Client[], id: string): string {
   const client = clients.find((c) => c.id === id);
-  return client?.company_name || client?.name || "Unknown client";
+  return client?.name || "Unknown client";
 }
 
 export function RecentActivity({
@@ -123,13 +123,13 @@ export function RecentActivity({
               <ul className="divide-y divide-border/70">
                 {recentClients.map((client) => (
                   <li key={client.id} className="flex items-center gap-3 py-2.5">
-                    <AvatarInitial label={client.company_name || client.name} />
+                    <AvatarInitial label={client.name || client.company_name} />
                     <div className="min-w-0 flex-1">
                       <Link
                         href={`/client?id=${client.id}`}
                         className="truncate text-sm font-medium hover:text-primary"
                       >
-                        {client.company_name || client.name}
+                        {client.name || client.company_name}
                       </Link>
                       <p className="truncate text-xs text-muted-foreground">
                         {client.email || client.country || "No contact details"}

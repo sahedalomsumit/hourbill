@@ -10,6 +10,7 @@ export const CURRENCY_CODES = [
   "CHF",
   "CAD",
   "AUD",
+  "BDT",
 ] as const;
 
 export const currencySchema = z.enum(CURRENCY_CODES);
@@ -58,6 +59,10 @@ export const invoiceSchema = z
     payment_terms: optionalText(200),
     reference: optionalText(120),
     purchase_order: optionalText(120),
+    project_type: optionalText(160).optional(),
+    project_name: optionalText(160).optional(),
+    payment_account_1: optionalText(160).optional(),
+    payment_account_2: optionalText(160).optional(),
     notes: optionalText(4000),
     terms: optionalText(4000),
     discount_type: z.enum(["none", "percentage", "fixed"]),
@@ -135,6 +140,7 @@ export const settingsSchema = z.object({
   iban: optionalText(40),
   bic: optionalText(20),
   payment_instructions: optionalText(2000),
+  payment_accounts: optionalText(20000).optional(),
   email_sender_name: optionalText(160),
   email_sender_email: optionalEmail,
   email_default_subject: optionalText(200),

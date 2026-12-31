@@ -48,7 +48,7 @@ export function EmailDialog({
   const vars = useMemo(
     () =>
       buildTemplateVars({
-        clientName: client.company_name || client.name,
+        clientName: client.name,
         invoiceNumber: invoice.invoice_number,
         issueDate: invoice.issue_date,
         dueDate: invoice.due_date,
@@ -80,7 +80,7 @@ export function EmailDialog({
         issueDate: invoice.issue_date,
         dueDate: invoice.due_date,
         total: vars.total,
-        clientName: client.company_name || client.name,
+        clientName: client.name,
         businessName: profile.business_name || profile.full_name,
         senderName: settings.email_sender_name || profile.full_name,
         senderEmail: settings.email_sender_email || profile.email,

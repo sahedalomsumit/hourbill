@@ -11,6 +11,7 @@ import {
   CloudUpload,
   Copy,
   Download,
+  Eye,
   Mail,
   MoreHorizontal,
   Pencil,
@@ -26,6 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmailDialog } from "@/components/invoices/email-dialog";
 import { InvoiceDocument } from "@/components/invoices/invoice-document";
+import { InvoicePreviewDialog } from "@/components/invoices/invoice-preview-dialog";
 import { InvoiceStatusBadge } from "@/components/invoices/invoice-status-badge";
 import { PaymentFormDialog } from "@/components/payments/payment-form-dialog";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -92,6 +94,7 @@ function InvoiceDetailPageContent() {
   const { user, localMode, configured } = useAuth();
   const [emailOpen, setEmailOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [confirm, setConfirm] = useState<"cancel" | "delete" | "archive" | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -140,7 +143,7 @@ function InvoiceDetailPageContent() {
     );
   }
 
-  const bundle = { invoice, client, profile, settings };
+  const bundle = { invoice, items: invoice.items, client, profile, settings };
   const isDraft = invoice.status === "draft";
 
   const withBusy = async (action: () => Promise<void>, success?: string) => {
@@ -215,7 +218,7 @@ function InvoiceDetailPageContent() {
           <h1 className="text-xl font-bold tracking-tight">
             {invoice.invoice_number}
             <span className="ml-2 text-base font-normal text-muted-foreground">
-              {client.company_name || client.name}
+              {client.name}
             </span>
           </h1>
           <p className="text-sm text-muted-foreground">
@@ -250,6 +253,9 @@ function InvoiceDetailPageContent() {
             disabled={invoice.status === "cancelled"}
           >
             <Send className="h-4 w-4" /> Email invoice
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setPreviewOpen(true)}>
+            <Eye className="h-4 w-4" /> Preview
           </Button>
           <Button variant="outline" size="sm" onClick={handleDownload} loading={busy}>
             <Download className="h-4 w-4" /> PDF
@@ -447,6 +453,11 @@ function InvoiceDetailPageContent() {
         </div>
       </div>
 
+      <InvoicePreviewDialog
+        open={previewOpen}
+        onOpenChange={setPreviewOpen}
+        bundle={bundle}
+      />
       <EmailDialog
         open={emailOpen}
         onOpenChange={setEmailOpen}

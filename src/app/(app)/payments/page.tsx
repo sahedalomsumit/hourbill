@@ -226,7 +226,7 @@ export default function PaymentsPage() {
                       <TableCell className="hidden md:table-cell text-sm">
                         {client ? (
                           <Link href={`/client?id=${client.id}`} className="hover:text-primary">
-                            {client.company_name || client.name}
+                            {client.name}
                           </Link>
                         ) : (
                           "—"

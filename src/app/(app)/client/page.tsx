@@ -100,21 +100,21 @@ function ClientDetailPageContent() {
           <ArrowLeft className="h-4 w-4" /> Clients
         </Button>
         <span className="text-muted-foreground">/</span>
-        <span className="text-sm font-medium">{client.company_name || client.name}</span>
+        <span className="text-sm font-medium">{client.name || client.company_name}</span>
       </div>
 
       <Card>
         <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:p-6">
-          <AvatarInitial label={client.company_name || client.name} size="lg" />
+          <AvatarInitial label={client.name || client.company_name} size="lg" />
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-bold tracking-tight">
-                {client.company_name || client.name}
+                {client.name || client.company_name}
               </h1>
               {client.archived ? <Badge variant="neutral">Archived</Badge> : null}
             </div>
-            {client.company_name && client.name ? (
-              <p className="text-sm text-muted-foreground">{client.name}</p>
+            {client.company_name ? (
+              <p className="text-sm text-muted-foreground">{client.company_name}</p>
             ) : null}
             <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-muted-foreground">
               {client.email ? (

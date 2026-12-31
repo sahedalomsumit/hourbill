@@ -183,7 +183,7 @@ export function revenueByClient(
       const paid = sum(mine.map((i) => i.amount_paid));
       return {
         clientId: client.id,
-        name: client.company_name || client.name,
+        name: client.name,
         invoiced,
         paid,
         outstanding: sum(mine.map((i) => balanceOf(i.total, i.amount_paid))),

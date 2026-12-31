@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
-import { ImagePlus, Save, X } from "lucide-react";
+import { ImagePlus, Landmark, Link2, Plus, Save, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
@@ -16,6 +16,12 @@ import { saveProfile, saveSettings } from "@/lib/offline/repo";
 import { profileSchema, settingsSchema, type ProfileFormValues, type SettingsFormValues } from "@/schemas";
 import { fileToDataUrl } from "@/lib/utils/image";
 import { SERVICE_SUGGESTIONS } from "@/lib/constants";
+import {
+  createPaymentAccount,
+  getInitialPaymentAccounts,
+  serializePaymentAccounts,
+  type PaymentAccount,
+} from "@/lib/payments/accounts";
 import type { Profile, UserSettings } from "@/types/db";
 
 function useSaveProfile(defaults: Profile) {
@@ -122,9 +128,6 @@ export function ProfileSettingsForm({ profile }: { profile: Profile }) {
             <Field label="LinkedIn" htmlFor="linkedin">
               <Input id="linkedin" {...form.register("linkedin")} />
             </Field>
-            <Field label="GitHub" htmlFor="github">
-              <Input id="github" {...form.register("github")} />
-            </Field>
           </div>
         </CardContent>
       </Card>
@@ -224,12 +227,15 @@ function useSaveSettings(defaults: UserSettings) {
   const { user } = useAuth();
   const form = useForm<SettingsFormValues>({
     resolver: zodResolver(settingsSchema),
-    defaultValues: { ...defaults },
+    defaultValues: { ...defaults, payment_accounts: defaults.payment_accounts ?? "[]" },
   });
   const submit = form.handleSubmit(async (values) => {
     if (!user) return;
     try {
-      await saveSettings(user.id, values);
+      await saveSettings(user.id, {
+        ...values,
+        payment_accounts: values.payment_accounts ?? defaults.payment_accounts ?? "[]",
+      });
       toast.success("Settings saved");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save settings");
@@ -266,7 +272,7 @@ export function InvoiceSettingsForm({ settings }: { settings: UserSettings }) {
           </Field>
           <Field label="Default currency" htmlFor="default_currency">
             <select id="default_currency" className="flex h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" {...form.register("default_currency")}>
-              {["EUR", "USD", "GBP", "SEK", "NOK", "DKK", "CHF", "CAD", "AUD"].map((code) => (
+              {["EUR", "USD", "GBP", "SEK", "NOK", "DKK", "CHF", "CAD", "AUD", "BDT"].map((code) => (
                 <option key={code} value={code}>
                   {code}
                 </option>
@@ -305,41 +311,150 @@ export function InvoiceSettingsForm({ settings }: { settings: UserSettings }) {
 }
 
 export function PaymentSettingsForm({ settings }: { settings: UserSettings }) {
-  const { form, submit } = useSaveSettings(settings);
+  const { user } = useAuth();
+  const [accounts, setAccounts] = useState<PaymentAccount[]>(() => getInitialPaymentAccounts(settings));
+  const [instructions, setInstructions] = useState(settings.payment_instructions ?? "");
+  const [saving, setSaving] = useState(false);
+
+  const updateAccount = (id: string, patch: Partial<PaymentAccount>) => {
+    setAccounts((current) => current.map((account) => (account.id === id ? { ...account, ...patch } : account)));
+  };
+
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!user) return;
+    setSaving(true);
+    try {
+      await saveSettings(user.id, {
+        payment_accounts: serializePaymentAccounts(accounts),
+        payment_instructions: instructions,
+      });
+      toast.success("Payment settings saved");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save payment settings");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
       <Card>
         <CardHeader>
-          <CardTitle>Payment details</CardTitle>
+          <CardTitle>Payment accounts</CardTitle>
           <CardDescription>
-            Printed on invoices so clients know where to send money. Nothing is filled in for you.
+            Add multiple payment accounts. Each invoice can show up to two selected payment methods.
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <Field label="Bank name" htmlFor="bank_name">
-            <Input id="bank_name" {...form.register("bank_name")} />
-          </Field>
-          <Field label="Account holder" htmlFor="account_holder">
-            <Input id="account_holder" {...form.register("account_holder")} />
-          </Field>
-          <Field label="IBAN" htmlFor="iban">
-            <Input id="iban" {...form.register("iban")} placeholder="FI…" />
-          </Field>
-          <Field label="BIC / SWIFT" htmlFor="bic">
-            <Input id="bic" {...form.register("bic")} />
-          </Field>
-          <Field label="Payment instructions" htmlFor="payment_instructions" className="sm:col-span-2">
+        <CardContent className="space-y-4">
+          {accounts.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
+              No payment accounts yet. Add a payment link or bank account below.
+            </p>
+          ) : null}
+
+          {accounts.map((account, index) => (
+            <div key={account.id} className="space-y-3 rounded-lg border border-border/70 bg-muted/20 p-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {account.type === "link" ? <Link2 className="h-4 w-4" /> : <Landmark className="h-4 w-4" />}
+                  {account.type === "link" ? "Payment link" : "Bank account"} {index + 1}
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setAccounts((current) => current.filter((item) => item.id !== account.id))}
+                >
+                  <Trash2 className="h-4 w-4" /> Remove
+                </Button>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Account label" htmlFor={`account-label-${account.id}`} className="sm:col-span-2">
+                  <Input
+                    id={`account-label-${account.id}`}
+                    value={account.label}
+                    onChange={(event) => updateAccount(account.id, { label: event.target.value })}
+                    placeholder={account.type === "link" ? "Stripe / Revolut" : "Business bank account"}
+                  />
+                </Field>
+                {account.type === "link" ? (
+                  <Field label="Payment link" htmlFor={`account-url-${account.id}`} className="sm:col-span-2">
+                    <Input
+                      id={`account-url-${account.id}`}
+                      type="url"
+                      value={account.url}
+                      onChange={(event) => updateAccount(account.id, { url: event.target.value })}
+                      placeholder="https://buy.stripe.com/…"
+                    />
+                  </Field>
+                ) : (
+                  <>
+                    <Field label="Bank name" htmlFor={`account-bank-${account.id}`}>
+                      <Input
+                        id={`account-bank-${account.id}`}
+                        value={account.bank_name}
+                        onChange={(event) => updateAccount(account.id, { bank_name: event.target.value })}
+                      />
+                    </Field>
+                    <Field label="Account holder" htmlFor={`account-holder-${account.id}`}>
+                      <Input
+                        id={`account-holder-${account.id}`}
+                        value={account.account_holder}
+                        onChange={(event) => updateAccount(account.id, { account_holder: event.target.value })}
+                      />
+                    </Field>
+                    <Field label="IBAN" htmlFor={`account-iban-${account.id}`}>
+                      <Input
+                        id={`account-iban-${account.id}`}
+                        value={account.iban}
+                        onChange={(event) => updateAccount(account.id, { iban: event.target.value })}
+                        placeholder="FI…"
+                      />
+                    </Field>
+                    <Field label="BIC / SWIFT / ACH" htmlFor={`account-bic-${account.id}`}>
+                      <Input
+                        id={`account-bic-${account.id}`}
+                        value={account.bic}
+                        onChange={(event) => updateAccount(account.id, { bic: event.target.value })}
+                      />
+                    </Field>
+                  </>
+                )}
+                <Field label="Account note (optional)" htmlFor={`account-note-${account.id}`} className="sm:col-span-2">
+                  <Input
+                    id={`account-note-${account.id}`}
+                    value={account.instructions}
+                    onChange={(event) => updateAccount(account.id, { instructions: event.target.value })}
+                    placeholder="Include the invoice number as the payment reference."
+                  />
+                </Field>
+              </div>
+            </div>
+          ))}
+
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" onClick={() => setAccounts((current) => [...current, createPaymentAccount("link")])}>
+              <Plus className="h-4 w-4" /> Add payment link
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setAccounts((current) => [...current, createPaymentAccount("bank")])}>
+              <Plus className="h-4 w-4" /> Add bank account
+            </Button>
+          </div>
+
+          <Field label="General payment instructions" htmlFor="payment_instructions">
             <Textarea
               id="payment_instructions"
               rows={2}
+              value={instructions}
+              onChange={(event) => setInstructions(event.target.value)}
               placeholder="Include the invoice number as the payment reference."
-              {...form.register("payment_instructions")}
             />
           </Field>
         </CardContent>
       </Card>
       <div className="flex justify-end">
-        <Button type="submit" loading={form.formState.isSubmitting}>
+        <Button type="submit" loading={saving}>
           <Save className="h-4 w-4" /> Save payment settings
         </Button>
       </div>
@@ -394,9 +509,9 @@ export function AppearanceSettingsForm({ settings }: { settings: UserSettings })
   const { theme, setTheme } = useTheme();
   const { user } = useAuth();
   const [saving, setSaving] = useState(false);
-  const current = (theme as "dark" | "light" | "system") ?? settings.theme;
+  const current = (theme === "light" ? "light" : "dark") as "dark" | "light";
 
-  const change = async (value: "dark" | "light" | "system") => {
+  const change = async (value: "dark" | "light") => {
     setTheme(value);
     if (!user) return;
     setSaving(true);
@@ -421,7 +536,7 @@ export function AppearanceSettingsForm({ settings }: { settings: UserSettings })
       <CardContent className="space-y-4">
         <ThemeSegmentedControl value={current} onChange={change} />
         <p className="text-xs text-muted-foreground">
-          System follows your operating system setting. {saving ? "Saving…" : ""}
+          {saving ? "Saving…" : ""}
         </p>
         <div className="rounded-lg border border-border bg-muted/30 p-3">
           <p className="text-sm font-medium">Brand palette</p>

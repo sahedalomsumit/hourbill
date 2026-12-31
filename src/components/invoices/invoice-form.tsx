@@ -5,27 +5,32 @@ import { useRouter } from "next/navigation";
 import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Plus, Send, Trash2, UserPlus } from "lucide-react";
+import { Eye, Plus, Send, Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { ClientFormDialog } from "@/components/clients/client-form-dialog";
+import { InvoicePreviewDialog, type InvoicePreviewBundle } from "@/components/invoices/invoice-preview-dialog";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useLocalQuery } from "@/hooks/use-local-query";
 import {
   createInvoice,
+  getProfile,
   getSettings,
   issueInvoice,
   listClients,
   updateInvoice,
 } from "@/lib/offline/repo";
-import { calculateInvoiceTotals, TAX_TREATMENT_LABELS } from "@/lib/invoices/calculate";
+import { calculateInvoiceTotals } from "@/lib/invoices/calculate";
 import { invoiceSchema, CURRENCY_CODES, type InvoiceFormValues } from "@/schemas";
-import { SERVICE_SUGGESTIONS, UNITS } from "@/lib/constants";
+import { UNITS } from "@/lib/constants";
 import { addDaysISO, todayISO } from "@/lib/utils/dates";
 import { formatCurrency } from "@/lib/utils/money";
-import type { Client, InvoiceWithItems, UserSettings } from "@/types/db";
+import { downloadBlob, generateInvoicePdfBlob } from "@/lib/pdf/client";
+import { useSharedProjects, useSharedProjectTypes } from "@/hooks/use-shared-projects";
+import { parsePaymentAccounts } from "@/lib/payments/accounts";
+import type { Client, Invoice, InvoiceItem, InvoiceWithItems, Profile, UserSettings } from "@/types/db";
 
 export function InvoiceForm({
   invoice,
@@ -35,21 +40,29 @@ export function InvoiceForm({
   presetClientId?: string;
 }) {
   const { user } = useAuth();
+  const { projectTypes } = useSharedProjectTypes();
+  const { projects } = useSharedProjects();
   const router = useRouter();
   const [clientDialog, setClientDialog] = useState(false);
+  const [preview, setPreview] = useState<InvoicePreviewBundle | null>(null);
   const isEdit = Boolean(invoice);
 
-  const { data, loading } = useLocalQuery<{ clients: Client[]; settings: UserSettings | null }>(
+  const { data, loading } = useLocalQuery<{
+    clients: Client[];
+    settings: UserSettings | null;
+    profile: Profile | null;
+  }>(
     async () => {
-      if (!user) return { clients: [], settings: null };
-      const [clients, settings] = await Promise.all([
+      if (!user) return { clients: [], settings: null, profile: null };
+      const [clients, settings, profile] = await Promise.all([
         listClients(user.id, { includeArchived: false }),
         getSettings(user.id),
+        getProfile(user.id),
       ]);
-      return { clients, settings };
+      return { clients, settings, profile };
     },
     [user?.id],
-    { clients: [], settings: null },
+    { clients: [], settings: null, profile: null },
   );
 
   const buildDefaults = (): InvoiceFormValues => {
@@ -63,6 +76,10 @@ export function InvoiceForm({
       payment_terms: invoice?.payment_terms ?? `${terms} days`,
       reference: invoice?.reference ?? "",
       purchase_order: invoice?.purchase_order ?? "",
+      project_type: invoice?.project_type ?? "",
+      project_name: invoice?.project_name ?? "",
+      payment_account_1: invoice?.payment_account_1 ?? "",
+      payment_account_2: invoice?.payment_account_2 ?? "",
       notes: invoice?.notes ?? data.settings?.default_notes ?? "",
       terms: invoice?.terms ?? data.settings?.default_terms ?? "",
       discount_type: invoice?.discount_type ?? "none",
@@ -106,6 +123,11 @@ export function InvoiceForm({
     form.setValue("terms", data.settings.default_terms);
     form.setValue("due_date", addDaysISO(issue, terms));
     form.setValue("items.0.tax_rate", data.settings.default_tax_rate);
+    if (!form.getValues("payment_account_1") && !form.getValues("payment_account_2")) {
+      const accounts = parsePaymentAccounts(data.settings.payment_accounts);
+      form.setValue("payment_account_1", accounts[0]?.id ?? "");
+      form.setValue("payment_account_2", accounts[1]?.id ?? "");
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, data.settings, isEdit]);
 
@@ -124,6 +146,7 @@ export function InvoiceForm({
   );
 
   const currency = watched.currency || "EUR";
+  const paymentAccounts = parsePaymentAccounts(data.settings?.payment_accounts);
   const selectedClient = data.clients.find((client) => client.id === watched.client_id);
   const errors = form.formState.errors;
 
@@ -131,20 +154,34 @@ export function InvoiceForm({
     if (!user) return;
     const offline = typeof navigator !== "undefined" && !navigator.onLine;
     try {
+      let saved: InvoiceWithItems;
       if (isEdit && invoice) {
-        await updateInvoice(invoice.id, values);
+        saved = await updateInvoice(invoice.id, values);
         toast.success("Invoice updated");
-        // Offline navigations need a route whose shell was cached before.
-        router.push(offline ? "/invoices" : `/invoice?id=${invoice.id}`);
-        return;
+      } else {
+        saved = await createInvoice(user.id, values, { status });
+        toast.success(
+          status === "draft"
+            ? `Draft ${saved.invoice_number} saved${offline ? " offline" : ""}`
+            : `${saved.invoice_number} issued`,
+        );
       }
-      const created = await createInvoice(user.id, values, { status });
-      toast.success(
-        status === "draft"
-          ? `Draft ${created.invoice_number} saved${offline ? " offline" : ""}`
-          : `${created.invoice_number} issued`,
-      );
-      router.push(offline ? "/invoices" : `/invoice?id=${created.id}`);
+      const client = data.clients.find((item) => item.id === saved.client_id);
+      if (data.profile && data.settings && client) {
+        try {
+          const blob = await generateInvoicePdfBlob({
+            invoice: saved,
+            client,
+            profile: data.profile,
+            settings: data.settings,
+          });
+          downloadBlob(blob, `${saved.invoice_number}.pdf`);
+        } catch {
+          toast.error("Invoice saved, but the PDF could not be downloaded");
+        }
+      }
+      // Offline navigations need a route whose shell was cached before.
+      router.push(offline ? "/invoices" : `/invoice?id=${saved.id}`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save the invoice");
     }
@@ -164,6 +201,103 @@ export function InvoiceForm({
   const updateDueDate = (issueDate: string) => {
     const terms = Number((watched.payment_terms ?? "").match(/\d+/)?.[0] ?? 14);
     form.setValue("due_date", addDaysISO(issueDate, Number.isFinite(terms) ? terms : 14));
+  };
+
+  const openPreview = () => {
+    const values = form.getValues();
+    const client = data.clients.find((item) => item.id === values.client_id);
+    if (!client) {
+      toast.error("Choose a client to preview the invoice");
+      return;
+    }
+    if (!data.settings || !data.profile) {
+      toast.error("Your business details are still loading");
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const userId = user?.id ?? "";
+    const previewTotals = calculateInvoiceTotals(
+      values.items.map((item) => ({
+        quantity: Number(item.quantity) || 0,
+        unit_price: Number(item.unit_price) || 0,
+        tax_rate: Number(item.tax_rate) || 0,
+      })),
+      values.discount_type,
+      Number(values.discount_value) || 0,
+      values.tax_treatment,
+    );
+    const issueDate = values.issue_date || todayISO();
+    const amountPaid = invoice?.amount_paid ?? 0;
+    const previewInvoice: Invoice = {
+      id: invoice?.id ?? "preview",
+      user_id: userId,
+      invoice_number: invoice?.invoice_number ?? "DRAFT PREVIEW",
+      client_id: client.id,
+      issue_date: issueDate,
+      due_date: values.due_date || issueDate,
+      currency: values.currency,
+      status: invoice?.status ?? "draft",
+      payment_terms: values.payment_terms ?? "",
+      reference: values.reference ?? "",
+      purchase_order: values.purchase_order ?? "",
+      project_type: values.project_type ?? "",
+      project_name: values.project_name ?? "",
+      payment_account_1: values.payment_account_1 ?? "",
+      payment_account_2: values.payment_account_2 ?? "",
+      notes: values.notes ?? "",
+      terms: values.terms ?? "",
+      discount_type: values.discount_type,
+      discount_value: Number(values.discount_value) || 0,
+      tax_treatment: values.tax_treatment,
+      subtotal: previewTotals.subtotal,
+      discount_amount: previewTotals.discount_amount,
+      taxable_amount: previewTotals.taxable_amount,
+      tax_amount: previewTotals.tax_amount,
+      total: previewTotals.total,
+      amount_paid: amountPaid,
+      balance_due: Math.max(0, previewTotals.total - amountPaid),
+      sent_at: invoice?.sent_at ?? null,
+      paid_at: invoice?.paid_at ?? null,
+      cancelled_at: invoice?.cancelled_at ?? null,
+      archived: invoice?.archived ?? false,
+      credit_note_for: invoice?.credit_note_for ?? null,
+      pdf_path: invoice?.pdf_path ?? null,
+      last_emailed_at: invoice?.last_emailed_at ?? null,
+      created_at: invoice?.created_at ?? now,
+      updated_at: now,
+      version: invoice?.version ?? 1,
+      deleted_at: null,
+    };
+    const previewItems: InvoiceItem[] = values.items.map((item, index) => {
+      const line = previewTotals.lines[index];
+      return {
+        id: item.id ?? `preview-item-${index}`,
+        user_id: userId,
+        invoice_id: previewInvoice.id,
+        position: index,
+        description: item.description.trim() || "Untitled item",
+        quantity: Number(item.quantity) || 0,
+        unit: item.unit ?? "",
+        unit_price: Number(item.unit_price) || 0,
+        tax_rate: Number(item.tax_rate) || 0,
+        line_subtotal: line?.line_subtotal ?? 0,
+        line_tax: line?.line_tax ?? 0,
+        line_total: line?.line_total ?? 0,
+        created_at: now,
+        updated_at: now,
+        version: 1,
+        deleted_at: null,
+      };
+    });
+
+    setPreview({
+      invoice: previewInvoice,
+      items: previewItems,
+      client,
+      profile: data.profile,
+      settings: data.settings,
+    });
   };
 
   return (
@@ -187,7 +321,7 @@ export function InvoiceForm({
                     <option value="">Choose a client…</option>
                     {data.clients.map((client) => (
                       <option key={client.id} value={client.id}>
-                        {client.company_name ? `${client.company_name} — ${client.name}` : client.name}
+                        {client.name}
                       </option>
                     ))}
                   </Select>
@@ -229,14 +363,54 @@ export function InvoiceForm({
                   ))}
                 </Select>
               </Field>
-              <Field label="Payment terms" htmlFor="payment_terms">
-                <Input id="payment_terms" {...form.register("payment_terms")} placeholder="14 days" />
-              </Field>
-              <Field label="Reference" htmlFor="reference">
-                <Input id="reference" {...form.register("reference")} placeholder="Optional reference" />
-              </Field>
               <Field label="Purchase order" htmlFor="purchase_order">
                 <Input id="purchase_order" {...form.register("purchase_order")} placeholder="Optional PO number" />
+              </Field>
+              <Field label="Project type" htmlFor="project_type">
+                <Select id="project_type" {...form.register("project_type")}>
+                  <option value="">Select project type…</option>
+                  {watched.project_type && !projectTypes.includes(watched.project_type) ? (
+                    <option value={watched.project_type}>{watched.project_type}</option>
+                  ) : null}
+                  {projectTypes.map((type) => (
+                    <option key={type} value={type}>
+                      {type}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Project name" htmlFor="project_name">
+                <Select id="project_name" {...form.register("project_name")}>
+                  <option value="">Select project…</option>
+                  {watched.project_name && !projects.includes(watched.project_name) ? (
+                    <option value={watched.project_name}>{watched.project_name}</option>
+                  ) : null}
+                  {projects.map((project) => (
+                    <option key={project} value={project}>
+                      {project}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Payment method 1" htmlFor="payment_account_1">
+                <Select id="payment_account_1" {...form.register("payment_account_1")}>
+                  <option value="">None</option>
+                  {paymentAccounts.map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {account.label} ({account.type === "link" ? "Payment link" : "Bank account"})
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Payment method 2" htmlFor="payment_account_2">
+                <Select id="payment_account_2" {...form.register("payment_account_2")}>
+                  <option value="">None</option>
+                  {paymentAccounts.map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {account.label} ({account.type === "link" ? "Payment link" : "Bank account"})
+                    </option>
+                  ))}
+                </Select>
               </Field>
             </div>
           </CardContent>
@@ -289,9 +463,8 @@ export function InvoiceForm({
                   <div className="md:pt-1">
                     <MobileLabel>Description</MobileLabel>
                     <Input
-                      list="service-suggestions"
                       aria-label={`Description for line ${index + 1}`}
-                      placeholder="Website design — homepage"
+                      placeholder="Enter a description"
                       {...form.register(`items.${index}.description`)}
                     />
                     {errors.items?.[index]?.description?.message ? (
@@ -369,12 +542,6 @@ export function InvoiceForm({
                 </div>
               );
             })}
-            <datalist id="service-suggestions">
-              {SERVICE_SUGGESTIONS.map((service) => (
-                <option key={service} value={service} />
-              ))}
-            </datalist>
-
             <div className="grid gap-4 border-t border-border/70 pt-4 sm:grid-cols-2">
               <Field label="Discount type" htmlFor="discount_type">
                 <Select id="discount_type" {...form.register("discount_type")}>
@@ -403,14 +570,11 @@ export function InvoiceForm({
 
         <Card>
           <CardHeader>
-            <CardTitle>Notes & terms</CardTitle>
+            <CardTitle>Notes</CardTitle>
           </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
+          <CardContent>
             <Field label="Notes for the client" htmlFor="notes">
               <Textarea id="notes" rows={4} {...form.register("notes")} />
-            </Field>
-            <Field label="Terms & conditions" htmlFor="terms">
-              <Textarea id="terms" rows={4} {...form.register("terms")} />
             </Field>
           </CardContent>
         </Card>
@@ -458,22 +622,9 @@ export function InvoiceForm({
               </span>
             </div>
 
-            <Field label="VAT treatment" htmlFor="tax_treatment" className="pt-2">
-              <Select id="tax_treatment" {...form.register("tax_treatment")}>
-                {Object.entries(TAX_TREATMENT_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <p className="text-xs text-muted-foreground">
-              VAT is never assumed. Choose the treatment that applies to this invoice.
-            </p>
-
             {selectedClient ? (
               <div className="rounded-lg border border-border/70 bg-muted/30 p-3 text-xs">
-                <p className="font-semibold">{selectedClient.company_name || selectedClient.name}</p>
+                <p className="font-semibold">{selectedClient.name}</p>
                 <p className="text-muted-foreground">{selectedClient.email || "No email on file"}</p>
               </div>
             ) : null}
@@ -482,9 +633,13 @@ export function InvoiceForm({
 
         <Card>
           <CardContent className="space-y-2 p-4">
+            <Button type="button" variant="outline" className="w-full" onClick={openPreview}>
+              <Eye className="h-4 w-4" />
+              Preview invoice
+            </Button>
             <Button type="button" className="w-full" onClick={() => submit("sent")} loading={form.formState.isSubmitting}>
               <Send className="h-4 w-4" />
-              {isEdit ? "Save invoice" : "Save & mark as sent"}
+              Save & Download
             </Button>
             {!isEdit ? (
               <Button
@@ -508,6 +663,12 @@ export function InvoiceForm({
           </CardContent>
         </Card>
       </div>
+
+      <InvoicePreviewDialog
+        open={Boolean(preview)}
+        onOpenChange={(open) => { if (!open) setPreview(null); }}
+        bundle={preview}
+      />
 
       <ClientFormDialog
         open={clientDialog}

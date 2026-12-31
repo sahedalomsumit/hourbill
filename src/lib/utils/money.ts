@@ -10,6 +10,7 @@ export const CURRENCIES: { code: Currency; label: string }[] = [
   { code: "CHF", label: "Swiss Franc (CHF)" },
   { code: "CAD", label: "Canadian Dollar (C$)" },
   { code: "AUD", label: "Australian Dollar (A$)" },
+  { code: "BDT", label: "Bangladeshi Taka (৳)" },
 ];
 
 /** Convert a decimal amount to integer cents, avoiding float drift. */

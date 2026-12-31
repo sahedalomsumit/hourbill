@@ -84,6 +84,7 @@ export function defaultSettings(userId: string): UserSettings {
     iban: "",
     bic: "",
     payment_instructions: "",
+    payment_accounts: "[]",
     email_sender_name: "Sahed Alom Sumit",
     email_sender_email: "sahedalomsumit@gmail.com",
     email_default_subject: DEFAULT_EMAIL_SUBJECT,

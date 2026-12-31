@@ -18,7 +18,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               <span>
                 {APP_NAME} — {APP_TAGLINE}
               </span>
-              <span>Your data is stored locally first, then synced to your private workspace.</span>
+              <span>Your workspace data is saved locally in this browser.</span>
             </div>
           </footer>
         </div>

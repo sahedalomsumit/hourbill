@@ -100,8 +100,8 @@ export default function ClientsPage() {
     withMetrics.sort((a, b) => {
       if (sort === "newest") return b.client.created_at.localeCompare(a.client.created_at);
       if (sort === "outstanding") return b.metrics.outstanding - a.metrics.outstanding;
-      return (a.client.company_name || a.client.name).localeCompare(
-        b.client.company_name || b.client.name,
+      return (a.client.name || a.client.company_name).localeCompare(
+        b.client.name || b.client.company_name,
       );
     });
     filtered = withMetrics.map((row) => row.client);
@@ -233,16 +233,16 @@ export default function ClientsPage() {
                   <TableRow key={client.id}>
                     <TableCell>
                       <div className="flex items-center gap-2.5">
-                        <AvatarInitial label={client.company_name || client.name} size="sm" />
+                        <AvatarInitial label={client.name || client.company_name} size="sm" />
                         <div className="min-w-0">
                           <Link
                             href={`/client?id=${client.id}`}
                             className="block truncate font-medium hover:text-primary"
                           >
-                            {client.company_name || client.name}
+                            {client.name || client.company_name}
                           </Link>
                           <span className="text-xs text-muted-foreground">
-                            {client.company_name ? client.name : client.city || "—"}
+                            {client.company_name ? client.company_name : client.city || "—"}
                             {client.archived ? (
                               <Badge variant="neutral" className="ml-2">
                                 Archived
@@ -334,7 +334,7 @@ export default function ClientsPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this client?</AlertDialogTitle>
             <AlertDialogDescription>
-              {deleting ? `${deleting.company_name || deleting.name} will be removed.` : ""} Clients
+              {deleting ? `${deleting.name || deleting.company_name} will be removed.` : ""} Clients
               with invoices cannot be deleted — archive them instead so their financial history
               stays intact.
             </AlertDialogDescription>

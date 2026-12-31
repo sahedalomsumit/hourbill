@@ -6,6 +6,7 @@ import { formatDate } from "@/lib/utils/dates";
 import { LogoMark } from "@/components/ui/logo";
 import { cn } from "@/lib/utils/cn";
 import { Badge } from "@/components/ui/badge";
+import { getInvoicePaymentAccounts } from "@/lib/payments/accounts";
 
 export function InvoiceDocument({
   invoice,
@@ -27,6 +28,7 @@ export function InvoiceDocument({
   const money = (value: number) => formatCurrency(value, invoice.currency);
   const businessName = profile.business_name || profile.full_name;
   const status = effectiveStatus(invoice);
+  const paymentAccounts = getInvoicePaymentAccounts(settings, invoice);
   const addressLine = [
     profile.business_address,
     [profile.business_postal_code, profile.business_city].filter(Boolean).join(" "),
@@ -90,11 +92,8 @@ export function InvoiceDocument({
             Billed to
           </p>
           <p className="text-[13px] font-bold text-slate-900">
-            {client.company_name || client.name}
+            {client.name || client.company_name}
           </p>
-          {client.company_name && client.name ? (
-            <p className="text-[12px] text-slate-600">{client.name}</p>
-          ) : null}
           <p className="whitespace-pre-line text-[12px] text-slate-600">
             {[
               client.address_line1,
@@ -120,6 +119,12 @@ export function InvoiceDocument({
           {invoice.reference ? <MetaRow label="Reference" value={invoice.reference} /> : null}
           {invoice.purchase_order ? (
             <MetaRow label="PO number" value={invoice.purchase_order} />
+          ) : null}
+          {invoice.project_type ? (
+            <MetaRow label="Project type" value={invoice.project_type} />
+          ) : null}
+          {invoice.project_name ? (
+            <MetaRow label="Project name" value={invoice.project_name} />
           ) : null}
         </dl>
       </div>
@@ -237,17 +242,44 @@ export function InvoiceDocument({
       </div>
 
       {/* Payment details & terms */}
-      {settings.bank_name || settings.iban || settings.payment_instructions ? (
+      {paymentAccounts.length > 0 || settings.payment_instructions ? (
         <div className="mt-7 rounded-md border border-slate-200 bg-slate-50/60 p-4">
-          <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
             Payment details
           </p>
-          <div className="grid gap-x-6 gap-y-1 text-[11px] text-slate-600 sm:grid-cols-2">
-            {settings.bank_name ? <span>Bank: {settings.bank_name}</span> : null}
-            {settings.account_holder ? <span>Account holder: {settings.account_holder}</span> : null}
-            {settings.iban ? <span>IBAN: {settings.iban}</span> : null}
-            {settings.bic ? <span>BIC/SWIFT: {settings.bic}</span> : null}
-          </div>
+          {paymentAccounts.length > 0 ? (
+            <div className="grid gap-3 text-[11px] text-slate-600 sm:grid-cols-2">
+              {paymentAccounts.map((account) => (
+                <div key={account.id} className="rounded border border-slate-200 bg-white/70 p-2.5">
+                  <p className="mb-1 font-semibold text-slate-800">{account.label}</p>
+                  {account.type === "link" ? (
+                    <>
+                      {account.url ? (
+                        <a
+                          href={account.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="break-all text-[#2b8a91] underline underline-offset-2"
+                        >
+                          {account.url}
+                        </a>
+                      ) : null}
+                    </>
+                  ) : (
+                    <div className="grid gap-0.5">
+                      {account.bank_name ? <span>Bank: {account.bank_name}</span> : null}
+                      {account.account_holder ? <span>Account holder: {account.account_holder}</span> : null}
+                      {account.iban ? <span>IBAN: {account.iban}</span> : null}
+                      {account.bic ? <span>BIC / SWIFT / ACH: {account.bic}</span> : null}
+                    </div>
+                  )}
+                  {account.instructions ? (
+                    <p className="mt-1.5 whitespace-pre-line text-slate-500">{account.instructions}</p>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          ) : null}
           {settings.payment_instructions ? (
             <p className="mt-2 whitespace-pre-line text-[11px] text-slate-500">
               {settings.payment_instructions}

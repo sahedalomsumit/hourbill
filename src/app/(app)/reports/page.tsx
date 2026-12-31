@@ -135,7 +135,7 @@ export default function ReportsPage() {
         const client = clientsById.get(invoice.client_id);
         return [
           invoice.invoice_number,
-          client?.company_name || client?.name || "",
+          client?.name || "",
           invoice.issue_date,
           invoice.due_date,
           invoice.status,
@@ -163,7 +163,7 @@ export default function ReportsPage() {
         return [
           payment.payment_date,
           invoice?.invoice_number ?? "",
-          client?.company_name || client?.name || "",
+          client?.name || "",
           PAYMENT_METHOD_LABELS[payment.method] ?? payment.method,
           payment.reference,
           payment.currency,
@@ -212,7 +212,7 @@ export default function ReportsPage() {
               <option value="">All clients</option>
               {data.clients.map((client) => (
                 <option key={client.id} value={client.id}>
-                  {client.company_name || client.name}
+                  {client.name}
                 </option>
               ))}
             </Select>
@@ -322,7 +322,7 @@ export default function ReportsPage() {
                           <TableCell className="text-sm">{formatDate(payment.payment_date)}</TableCell>
                           <TableCell className="font-medium">{invoice?.invoice_number ?? "—"}</TableCell>
                           <TableCell className="text-sm">
-                            {client?.company_name || client?.name || "—"}
+                            {client?.name || "—"}
                           </TableCell>
                           <TableCell className="text-sm text-muted-foreground">
                             {PAYMENT_METHOD_LABELS[payment.method] ?? payment.method}
@@ -367,9 +367,7 @@ export default function ReportsPage() {
                           </a>
                         </TableCell>
                         <TableCell className="max-w-[180px] truncate text-sm">
-                          {clientsById.get(invoice.client_id)?.company_name ||
-                            clientsById.get(invoice.client_id)?.name ||
-                            "—"}
+                          {clientsById.get(invoice.client_id)?.name || "—"}
                         </TableCell>
                         <TableCell className="text-sm text-muted-foreground">
                           {formatDate(invoice.issue_date)}

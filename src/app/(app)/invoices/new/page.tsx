@@ -14,7 +14,7 @@ function NewInvoiceContent() {
       <PageHeader
         eyebrow="New invoice"
         title="Create invoice"
-        description="Add line items, choose the VAT treatment and save. Drafts stay out of your revenue totals until issued."
+        description="Add line items, preview the invoice and save. Drafts stay out of your revenue totals until issued."
       />
       <Suspense fallback={<Skeleton className="h-96 w-full" />}>
         <InvoiceForm presetClientId={presetClientId} />

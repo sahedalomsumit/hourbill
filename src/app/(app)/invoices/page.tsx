@@ -335,7 +335,7 @@ export default function InvoicesPage() {
                           href={client ? `/client?id=${client.id}` : "#"}
                           className="block truncate text-sm hover:text-primary"
                         >
-                          {client?.company_name || client?.name || "—"}
+                          {client?.name || "—"}
                         </Link>
                       </TableCell>
                       <TableCell className="hidden lg:table-cell text-sm text-muted-foreground">

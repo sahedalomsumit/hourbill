@@ -130,7 +130,7 @@ export function PaymentFormDialog({
 
   const clientName = (clientId: string) => {
     const client = data.clients.find((item) => item.id === clientId);
-    return client?.company_name || client?.name || "Client";
+    return client?.name || "Client";
   };
 
   return (

@@ -2,6 +2,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf
 import fontkit from "@pdf-lib/fontkit";
 import type { Client, Invoice, InvoiceItem, Profile, UserSettings } from "@/types/db";
 import { TAX_TREATMENT_NOTES } from "@/lib/invoices/calculate";
+import { getInvoicePaymentAccounts, paymentAccountPdfLines } from "@/lib/payments/accounts";
 import { effectiveStatus, INVOICE_STATUS_LABELS } from "@/lib/invoices/status";
 import { formatDate } from "@/lib/utils/dates";
 import { formatCurrency } from "@/lib/utils/money";
@@ -196,7 +197,7 @@ export async function buildInvoicePdf(input: InvoicePdfInput, fonts: PdfFonts): 
   doc.registerFontkit(fontkit);
   doc.setTitle(`Invoice ${invoice.invoice_number}`);
   doc.setAuthor(profile.business_name || profile.full_name);
-  doc.setSubject(`Invoice ${invoice.invoice_number} for ${client.company_name || client.name}`);
+  doc.setSubject(`Invoice ${invoice.invoice_number} for ${client.name}`);
   doc.setCreator("Invoices Master");
   doc.setProducer("Invoices Master");
 
@@ -331,15 +332,12 @@ export async function buildInvoicePdf(input: InvoicePdfInput, fonts: PdfFonts): 
     color: COLORS.muted,
   });
   let billY = ctx.y + 16;
-  billY = text(ctx, safeText(client.company_name) || safeText(client.name), MARGIN, billY, {
+  billY = text(ctx, safeText(client.name) || safeText(client.company_name), MARGIN, billY, {
     size: 11,
     font: semibold,
     color: COLORS.ink,
     maxWidth: 240,
   });
-  if (client.company_name && client.name) {
-    billY = text(ctx, client.name, MARGIN, billY, { size: 9, color: COLORS.body, maxWidth: 240 });
-  }
   billY = text(
     ctx,
     joinLines([
@@ -570,13 +568,8 @@ export async function buildInvoicePdf(input: InvoicePdfInput, fonts: PdfFonts): 
     totalRow("Balance due", money(invoice.balance_due), true, COLORS.danger);
   }
 
-  const hasPaymentDetails = Boolean(
-    settings.bank_name ||
-      settings.account_holder ||
-      settings.iban ||
-      settings.bic ||
-      settings.payment_instructions,
-  );
+  const paymentAccounts = getInvoicePaymentAccounts(settings, invoice);
+  const hasPaymentDetails = paymentAccounts.length > 0 || Boolean(settings.payment_instructions);
 
   // Notes / tax treatment / payment details (left column, below the table)
   let leftY = cursorY + 26;
@@ -618,10 +611,7 @@ export async function buildInvoicePdf(input: InvoicePdfInput, fonts: PdfFonts): 
     });
     leftY += 14;
     const bankLines = joinLines([
-      settings.bank_name ? `Bank: ${settings.bank_name}` : "",
-      settings.account_holder ? `Account holder: ${settings.account_holder}` : "",
-      settings.iban ? `IBAN: ${settings.iban}` : "",
-      settings.bic ? `BIC/SWIFT: ${settings.bic}` : "",
+      ...paymentAccounts.flatMap((account) => [...paymentAccountPdfLines(account), ""]),
       settings.payment_instructions,
     ]);
     leftY = text(ctx, bankLines, MARGIN, leftY, {
@@ -719,7 +709,7 @@ export async function buildFallbackPdf(input: InvoicePdfInput): Promise<Uint8Arr
   });
   page.drawText(
     `${safeText(input.profile.business_name) || safeText(input.profile.full_name)} → ${
-      safeText(input.client.company_name) || safeText(input.client.name)
+      safeText(input.client.name) || safeText(input.client.company_name)
     }`,
     { x: MARGIN, y: A4.height - 108, size: 10, font, color: COLORS.body },
   );

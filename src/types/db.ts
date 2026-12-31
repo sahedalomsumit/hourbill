@@ -5,7 +5,7 @@
 
 export type UUID = string;
 
-export type Currency = "EUR" | "USD" | "GBP" | "SEK" | "NOK" | "DKK" | "CHF" | "CAD" | "AUD";
+export type Currency = "EUR" | "USD" | "GBP" | "SEK" | "NOK" | "DKK" | "CHF" | "CAD" | "AUD" | "BDT";
 
 export type InvoiceStatus =
   | "draft"
@@ -86,6 +86,7 @@ export interface UserSettings extends BaseRecord {
   iban: string;
   bic: string;
   payment_instructions: string;
+  payment_accounts?: string;
   email_sender_name: string;
   email_sender_email: string;
   email_default_subject: string;
@@ -119,6 +120,10 @@ export interface Invoice extends BaseRecord {
   payment_terms: string;
   reference: string;
   purchase_order: string;
+  project_type?: string;
+  project_name?: string;
+  payment_account_1?: string;
+  payment_account_2?: string;
   notes: string;
   terms: string;
   discount_type: DiscountType;

@@ -83,6 +83,7 @@ const B = (key) => ({ key, type: "boolean" });
 const D = (key) => ({ key, type: "datetime" });
 
 const stamp = [D("created_at"), D("updated_at"), I("version"), D("deleted_at")];
+const PROFILE_IMAGE_COLUMN_SIZE = 1_000_000;
 
 const TABLES = [
   {
@@ -385,6 +386,23 @@ async function main() {
       } catch (error) {
         if (!isConflict(error)) {
           throw new Error(`${table.id}.${column.key}: ${error.message}`);
+        }
+        if (
+          table.id === "profiles" &&
+          (column.key === "avatar_url" || column.key === "logo_url")
+        ) {
+          await withRetry(
+            () =>
+              tables.updateStringColumn({
+                databaseId: DB_ID,
+                tableId: table.id,
+                key: column.key,
+                required: false,
+                xdefault: null,
+                size: PROFILE_IMAGE_COLUMN_SIZE,
+              }),
+            { label: `${table.id}.${column.key} size migration` },
+          );
         }
       }
     }

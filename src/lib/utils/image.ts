@@ -1,4 +1,6 @@
 /** Resizes an uploaded image to a compact data URL suitable for IndexedDB. */
+const MAX_IMAGE_DATA_URL_LENGTH = 900_000;
+
 export async function fileToDataUrl(file: File, maxSize = 420): Promise<string> {
   if (!file.type.startsWith("image/")) {
     throw new Error("Please choose an image file");
@@ -13,7 +15,12 @@ export async function fileToDataUrl(file: File, maxSize = 420): Promise<string> 
     reader.readAsDataURL(file);
   });
 
-  if (file.type === "image/svg+xml") return dataUrl;
+  if (file.type === "image/svg+xml") {
+    if (dataUrl.length > MAX_IMAGE_DATA_URL_LENGTH) {
+      throw new Error("Image is too large after processing. Choose a smaller image.");
+    }
+    return dataUrl;
+  }
 
   const image = await new Promise<HTMLImageElement>((resolve, reject) => {
     const img = new Image();
@@ -29,7 +36,11 @@ export async function fileToDataUrl(file: File, maxSize = 420): Promise<string> 
   const ctx = canvas.getContext("2d");
   if (!ctx) return dataUrl;
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/png");
+  const resized = canvas.toDataURL("image/png");
+  if (resized.length > MAX_IMAGE_DATA_URL_LENGTH) {
+    throw new Error("Image is too large after processing. Choose a smaller image.");
+  }
+  return resized;
 }
 
 export async function readFileAsText(file: File): Promise<string> {

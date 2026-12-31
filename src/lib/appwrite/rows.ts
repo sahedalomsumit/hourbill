@@ -39,10 +39,21 @@ export function filePermissions(userId: string): string[] {
  */
 export function toRowData(record: Record<string, unknown>): Record<string, unknown> {
   const data: Record<string, unknown> = {};
+  const nullableStrings = new Set([
+    "avatar_url",
+    "logo_url",
+    "credit_note_for",
+    "pdf_path",
+    "provider_id",
+    "error",
+  ]);
   for (const [key, value] of Object.entries(record)) {
     if (key === "id" || key.startsWith("_") || key.startsWith("$")) continue;
-    if (value === undefined || value === null) {
-      data[key] = null;
+    if (value === undefined) continue;
+    if (value === null) {
+      // Appwrite optional columns accept omitted values, not JSON null. Empty
+      // strings are valid and let nullable string fields be cleared on update.
+      if (nullableStrings.has(key)) data[key] = "";
       continue;
     }
     const type = typeof value;

@@ -3,12 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Eye, EyeOff, LogIn } from "lucide-react";
+import { Eye, EyeOff, LogIn, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { getAppwrite } from "@/lib/appwrite/client";
 import { APPWRITE_CONFIGURED } from "@/lib/constants";
+import { ID } from "appwrite";
 import { useAuth } from "@/components/providers/auth-provider";
 
 export function LoginForm() {
@@ -18,6 +19,8 @@ export function LoginForm() {
   const redirectTo = params.get("redirectTo") || "/dashboard";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+  const [registering, setRegistering] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +57,9 @@ export function LoginForm() {
       return;
     }
     try {
+      if (registering) {
+        await sdk.account.create(ID.unique(), email.trim(), password, name.trim());
+      }
       await sdk.account.createEmailPasswordSession(email.trim(), password);
     } catch (caught) {
       const code = (caught as { code?: number }).code;
@@ -72,6 +78,11 @@ export function LoginForm() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+      {registering ? (
+        <Field label="Name" htmlFor="name" required>
+          <Input id="name" autoComplete="name" required value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name" />
+        </Field>
+      ) : null}
       {error ? (
         <div
           role="alert"
@@ -98,8 +109,9 @@ export function LoginForm() {
           <Input
             id="password"
             type={showPassword ? "text" : "password"}
-            autoComplete="current-password"
+            autoComplete={registering ? "new-password" : "current-password"}
             required
+            minLength={8}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             placeholder="••••••••••"
@@ -123,12 +135,15 @@ export function LoginForm() {
       </div>
 
       <Button type="submit" className="w-full" loading={loading}>
-        <LogIn className="h-4 w-4" />
-        Sign in
+        {registering ? <UserPlus className="h-4 w-4" /> : <LogIn className="h-4 w-4" />}
+        {registering ? "Create account" : "Sign in"}
       </Button>
 
-      <p className="text-center text-xs text-muted-foreground">
-        This is a private workspace. Registration is disabled.
+      <p className="text-center text-sm text-muted-foreground">
+        {registering ? "Already have an account?" : "New to Invoices Master?"}{" "}
+        <button type="button" className="font-medium text-primary hover:underline" onClick={() => { setRegistering((value) => !value); setError(null); }}>
+          {registering ? "Sign in" : "Create an account"}
+        </button>
       </p>
     </form>
   );

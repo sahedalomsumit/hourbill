@@ -47,7 +47,7 @@ export default function LoginPage() {
           </ul>
         </div>
         <p className="relative text-xs text-slate-400">
-          Invoices Master · Private workspace · Your data stays yours
+          Invoices Master · Your own private workspace
         </p>
       </div>
 
@@ -66,7 +66,7 @@ export default function LoginPage() {
             </p>
             <h2 className="text-2xl font-bold tracking-tight">Sign in to your workspace</h2>
             <p className="text-sm text-muted-foreground">
-              Use your owner account to access invoices, clients and payments.
+              Sign in or create an account to manage your invoices, clients and payments.
             </p>
           </div>
 
@@ -81,10 +81,6 @@ export default function LoginPage() {
           </Suspense>
 
           <div className="space-y-2 border-t border-border pt-4 text-center text-xs text-muted-foreground">
-            <p>
-              First time here? Create the owner account once with{" "}
-              <code className="text-foreground">npm run appwrite:owner</code>.
-            </p>
             <p>
               <Link href="/dashboard" className="hover:text-foreground">
                 Continue to dashboard

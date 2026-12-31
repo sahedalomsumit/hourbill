@@ -1,13 +1,10 @@
 #!/usr/bin/env node
 /**
- * Creates the single owner account for Invoices Master.
+ * Creates an initial account for Invoices Master.
  *
  *   node scripts/appwrite-owner.mjs --email you@example.com --password "…" [--name "Your Name"]
  *
- * The app has no sign-up route any more (it is a static site), so this is the
- * one command that provisions the account. It also seeds the profile and
- * settings rows and narrows every table's create permission to the owner, so
- * no other account can write workspace data.
+ * Optional bootstrap utility. Public registration is available in the app.
  */
 import { readFileSync } from "node:fs";
 import { Client, Query, TablesDB, Users, ID } from "node-appwrite";
@@ -67,17 +64,6 @@ if (!email || password.length < 10) {
 const client = new Client().setEndpoint(ENDPOINT).setProject(PROJECT).setKey(KEY);
 const users = new Users(client);
 const tables = new TablesDB(client);
-
-const TABLES = [
-  "profiles",
-  "user_settings",
-  "clients",
-  "invoices",
-  "invoice_items",
-  "payments",
-  "email_logs",
-  "invoice_sequences",
-];
 
 const now = new Date().toISOString();
 
@@ -173,19 +159,6 @@ async function main() {
     permissions,
   });
   console.log("✓ profile and settings seeded");
-
-  for (const tableId of TABLES) {
-    const table = await tables.getTable({ databaseId: DATABASE_ID, tableId });
-    await tables.updateTable({
-      databaseId: DATABASE_ID,
-      tableId,
-      name: table.name,
-      permissions: [`create("user:${created.$id}")`],
-      rowSecurity: true,
-      enabled: true,
-    });
-  }
-  console.log(`✓ create permission locked to the owner on ${TABLES.length} tables`);
 
   console.log("\nDone. Sign in with the email and password you just passed in.");
 }

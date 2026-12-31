@@ -363,7 +363,8 @@ async function main() {
             databaseId: DB_ID,
             tableId: table.id,
             name: table.name,
-            // Reads and writes are granted per row, to the owner only.
+            // Users may create rows; row security and ownerPermissions keep
+            // every account's data isolated from other accounts.
             permissions: ['create("users")'],
             rowSecurity: true,
             enabled: true,
@@ -375,6 +376,14 @@ async function main() {
       if (!isConflict(error)) throw error;
       console.log(`• table "${table.id}" already exists`);
     }
+    await tables.updateTable({
+      databaseId: DB_ID,
+      tableId: table.id,
+      name: table.name,
+      permissions: ['create("users")'],
+      rowSecurity: true,
+      enabled: true,
+    });
 
     let created = 0;
     for (const column of table.columns) {

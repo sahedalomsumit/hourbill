@@ -2,7 +2,7 @@
 
 **Invoices Made Simple.**
 
-A private, single-owner invoice workspace for a freelance web design and development business.
+A public invoice-management web app. Anyone can create an account; each account's business data is private.
 Create invoices, track payments, export professional PDFs, email them to clients, and keep working
 when the network drops — every change is saved on the device first and synced to Appwrite when a
 connection is available.
@@ -131,7 +131,7 @@ and login, email and cloud storage are disabled. Local mode is for evaluation �
    `invoices`, `invoice_items`, `payments`, `email_logs`, `invoice_sequences`), their columns and
    indexes — including a **unique index on `invoice_number`** — and the private `invoice-pdfs` bucket.
    Idempotent: running it again only adds what is missing.
-4. **Create the owner account** — see [Owner account](#owner-account).
+4. **Create an account** from the app's sign-in page (or use the optional bootstrap script below).
 5. **Deploy the functions** — see [Email](#email).
 6. **Register the web platform**: Console → *Overview* → *Integrations* → *Platforms* → *Add platform*
    → *Web*. One entry per hostname that will use the app. Appwrite rejects browser requests from
@@ -166,27 +166,17 @@ values from `.github/workflows/deploy.yml`.
 
 ---
 
-## Owner account
+## Accounts and data privacy
 
-The app has no sign-up route (a static site cannot provision users safely). Create the single owner
-once from your machine:
+Users can register or sign in from the app's login page. New accounts are provisioned directly by
+Appwrite Auth; no server-side API key is exposed to the browser. Appwrite's email/password sign-up
+must be enabled for the project, and the production hostname must be registered under Appwrite →
+*Platforms* → *Web*.
 
-```bash
-npm run appwrite:owner -- --email you@example.com --password "at-least-10-chars" --name "Your Name"
-```
-
-The script:
-
-1. refuses to run if any user already exists;
-2. creates the Appwrite user;
-3. seeds the profile and settings rows (Helsinki, EUR, `INV-{year}-{seq:3}`) with the owner's ID;
-4. narrows every table's **create** permission to that user, so even an account created directly in
-   the Appwrite console cannot write workspace data.
-
-Change the password later in Console → *Auth* → *Users*, or through the app's
-`/forgot-password` page once SMTP is configured.
-
-There is no public sign-up anywhere in the application.
+Run `npm run appwrite:setup` after configuring Appwrite. It grants authenticated users permission to
+create rows, while row security and per-row user permissions ensure each account can only read or
+modify its own data. Existing projects should rerun setup to apply the public registration policies.
+Do not disable row security or grant broad read/update/delete table permissions.
 
 ---
 
@@ -250,7 +240,7 @@ Build with the same public variables and set `NEXT_PUBLIC_BASE_PATH` to the sub-
 ### Post-deploy checklist
 
 - [ ] The production hostname is registered under Appwrite → *Platforms* → *Web*
-- [ ] Sign in with the owner account
+- [ ] Create an account and sign in
 - [ ] Create a client and an invoice; rows appear in Appwrite → *Databases*
 - [ ] Reload in a private window (empty IndexedDB): data is pulled back from Appwrite
 - [ ] "Save PDF to cloud" stores an object in the `invoice-pdfs` bucket
@@ -288,7 +278,7 @@ Build with the same public variables and set `NEXT_PUBLIC_BASE_PATH` to the sub-
   cannot insert rows at all.
 * **Functions run with their own scoped key**, which is how email logs and webhook updates are
   written; `resend-webhook` authenticates callers with the Svix signature instead of a session.
-* **No sign-up UI, no anonymous access, no public file URLs.** PDFs live in a private bucket with
+* **No anonymous data access or public file URLs.** PDFs live in a private bucket with
   per-file permissions.
 * **Route protection** happens in the client guard. Pre-rendered HTML contains no workspace data, so a
   direct request to a protected URL yields an empty shell.
@@ -321,7 +311,7 @@ Format tokens: `{prefix}`, `{year}`, `{seq}`, `{seq:3}` (zero-padded). Default `
 | `npm run build` | Static export into `out/` |
 | `npm run preview` | Serve the built `out/` on port 3000, like Pages |
 | `npm run appwrite:setup` | Provision database, tables, indexes and bucket (idempotent) |
-| `npm run appwrite:owner -- --email … --password …` | Create the single owner, seed rows, lock create permissions |
+| `npm run appwrite:owner -- --email … --password …` | Optional initial account bootstrap |
 | `npm run appwrite:functions` | Create/update both Appwrite Functions and store their secrets |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |

@@ -1,8 +1,8 @@
 {
   "name": "invoices-master",
   "version": "1.0.0",
-  "private": true,
-  "description": "Invoices Master — Invoices Made Simple. A personal, offline-first invoice management workspace.",
+  "private": false,
+  "description": "Invoices Master — Invoices Made Simple. A public, offline-first invoicing web app.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

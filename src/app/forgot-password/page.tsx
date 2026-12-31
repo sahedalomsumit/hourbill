@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/label";
 import { getAppwrite } from "@/lib/appwrite/client";
 import { Logo } from "@/components/ui/logo";
+import { BASE_PATH } from "@/lib/constants";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -26,7 +27,10 @@ export default function ForgotPasswordPage() {
       return;
     }
     try {
-      await sdk.account.createRecovery(email.trim(), `${window.location.origin}/reset-password`);
+      await sdk.account.createRecovery(
+        email.trim(),
+        `${window.location.origin}${BASE_PATH}/reset-password/`,
+      );
     } catch (caught) {
       setLoading(false);
       setError(

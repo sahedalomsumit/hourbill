@@ -39,8 +39,8 @@ jobs:
       - name: Build static site
         env:
           # Project sites are served from a sub-path.
-          NEXT_PUBLIC_BASE_PATH: /invoicesmaster
-          NEXT_PUBLIC_APP_URL: https://sahedalomsumit.github.io/invoicesmaster
+          NEXT_PUBLIC_BASE_PATH: /hourbill
+          NEXT_PUBLIC_APP_URL: https://sahedalomsumit.github.io/hourbill
           # Public Appwrite configuration. Safe to expose — these are inlined
           # into the browser bundle by design. Secrets stay in Appwrite
           # Functions and are never part of this build.

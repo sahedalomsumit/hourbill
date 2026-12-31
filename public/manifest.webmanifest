@@ -1,6 +1,6 @@
 {
-  "name": "Invoices Master — Invoices Made Simple.",
-  "short_name": "Invoices Master",
+  "name": "Hour Bill — Time tracking and invoicing, together.",
+  "short_name": "Hour Bill",
   "description": "A personal invoice management workspace for creating invoices, managing clients, tracking payments, and keeping freelance business finances organized.",
   "id": "./",
   "start_url": "./dashboard/",

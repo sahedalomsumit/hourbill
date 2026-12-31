@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 async function openWorkspace(page: Page) {
   await page.goto("/login");
-  await expect(page.getByText("Invoices Master").first()).toBeVisible();
+  await expect(page.getByText("Hour Bill").first()).toBeVisible();
   const localButton = page.getByRole("link", { name: /Open my workspace/i });
   if (await localButton.isVisible().catch(() => false)) {
     await localButton.click();
@@ -22,7 +22,7 @@ async function addClient(page: Page, name: string, company: string, email: strin
   await expect(page.getByText(company).first()).toBeVisible();
 }
 
-test.describe("Invoices Master — offline-first workspace", () => {
+test.describe("Hour Bill — offline-first workspace", () => {
   test("creates a client, invoice and PDF without a backend", async ({ page }) => {
     await openWorkspace(page);
     await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
@@ -32,7 +32,7 @@ test.describe("Invoices Master — offline-first workspace", () => {
     await page.goto("/invoices/new");
     await expect(page.getByRole("heading", { name: "Create invoice" })).toBeVisible();
 
-    await page.locator("#client_id").selectOption({ label: "Nordic Craft Studio — Elena Virtanen" });
+    await page.locator("#client_id").selectOption({ label: "Elena Virtanen" });
     await page.getByLabel("Description for line 1").fill("Website Design");
     await page.getByLabel("Quantity for line 1").fill("10");
     await page.getByLabel("Unit price for line 1").fill("30");
@@ -41,7 +41,7 @@ test.describe("Invoices Master — offline-first workspace", () => {
     // Live calculation: 300 + 25.5% VAT = 376.50
     await expect(page.getByText("€376.50").first()).toBeVisible();
 
-    await page.getByRole("button", { name: /Save & mark as sent/i }).click();
+    await page.getByRole("button", { name: /Save & Download/i }).click();
     await page.waitForURL(/\/invoice\/?\?id=/);
 
     const year = new Date().getFullYear();
@@ -77,7 +77,7 @@ test.describe("Invoices Master — offline-first workspace", () => {
     await page.goto("/invoices/new");
     await expect(page.getByRole("heading", { name: "Create invoice" })).toBeVisible();
 
-    await page.locator("#client_id").selectOption({ label: "Bloom Analytics AB — Marcus Berg" });
+    await page.locator("#client_id").selectOption({ label: "Marcus Berg" });
     await page.getByLabel("Description for line 1").fill("Offline consulting");
     await page.getByLabel("Quantity for line 1").fill("2");
     await page.getByLabel("Unit price for line 1").fill("150");
@@ -102,7 +102,7 @@ test.describe("Invoices Master — offline-first workspace", () => {
     await addClient(page, "Nora Lind", "Lind Design", "nora@linddesign.fi");
 
     await page.goto("/invoices/new");
-    await page.locator("#client_id").selectOption({ label: "Lind Design — Nora Lind" });
+    await page.locator("#client_id").selectOption({ label: "Nora Lind" });
     await page.getByLabel("Description for line 1").fill("Draft work");
     await page.getByLabel("Quantity for line 1").fill("1");
     await page.getByLabel("Unit price for line 1").fill("100");
@@ -118,7 +118,7 @@ test.describe("Invoices Master — offline-first workspace", () => {
     await page.waitForURL(/\/invoice\/edit\/?\?id=/);
 
     await page.getByLabel("Description for line 1").fill("Revised work");
-    await page.getByRole("button", { name: /^Save invoice$/i }).click();
+    await page.getByRole("button", { name: /Save & Download/i }).click();
     await page.waitForURL(/\/invoice\/?\?id=/);
 
     await expect(page.getByText("Revised work").first()).toBeVisible();

@@ -47,7 +47,7 @@ export default function LoginPage() {
           </ul>
         </div>
         <p className="relative text-xs text-slate-400">
-          Invoices Master · Your own private workspace
+          Hour Bill · Your own private workspace
         </p>
       </div>
 

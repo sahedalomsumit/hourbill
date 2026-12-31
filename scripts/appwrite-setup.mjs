@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Provisions the Appwrite project for Invoices Master.
+ * Provisions the Appwrite project for Hour Bill.
  *
  *   node scripts/appwrite-setup.mjs
  *
@@ -132,6 +132,9 @@ const TABLES = [
       S("bic", 32),
       T("payment_instructions"),
       T("payment_accounts"),
+      T("project_types"),
+      T("project_names"),
+      T("project_clients"),
       S("email_sender_name", 128),
       S("email_sender_email", 254),
       S("email_default_subject", 256),
@@ -353,7 +356,7 @@ async function main() {
   console.log(`→ project  ${PROJECT}`);
 
   try {
-    await tables.create({ databaseId: DB_ID, name: "Invoices Master" });
+    await tables.create({ databaseId: DB_ID, name: "Hour Bill" });
     console.log(`✓ database "${DB_ID}" created`);
   } catch (error) {
     if (!isConflict(error)) throw error;
@@ -468,7 +471,7 @@ async function main() {
     console.log(`• bucket "${BUCKET_ID}" already exists`);
   }
 
-  console.log("\nDone. Appwrite is ready for Invoices Master.");
+  console.log("\nDone. Appwrite is ready for Hour Bill.");
 }
 
 main().catch((error) => {

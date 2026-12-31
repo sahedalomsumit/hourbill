@@ -397,7 +397,7 @@ async function pushOutbox(ctx: PushContext): Promise<{ pushed: number; errors: s
 
 // Fields stored locally even when an older Appwrite table does not have them yet.
 const LOCAL_ONLY_FIELDS: Partial<Record<SyncEntity, string[]>> = {
-  user_settings: ["payment_accounts"],
+  user_settings: ["payment_accounts", "project_types", "project_names", "project_clients"],
   invoices: ["project_type", "project_name", "payment_account_1", "payment_account_2"],
 };
 

@@ -36,7 +36,7 @@ export function Topbar() {
         ? "Project Types"
       : isTracker
         ? "Dashboard"
-      : TITLES[segments[0]] ?? "Invoices Master";
+      : TITLES[segments[0]] ?? "Hour Bill";
 
   useEffect(() => setOpen(false), [pathname]);
 
@@ -56,9 +56,9 @@ export function Topbar() {
         </SheetContent>
       </Sheet>
 
-      <Link href={isTracker ? "/time-tracker?workspace=tracker" : "/dashboard?workspace=invoices"} className="flex items-center gap-2 lg:hidden" aria-label={isTracker ? "Time Tracker dashboard" : "Invoices Master dashboard"}>
+      <Link href={isTracker ? "/time-tracker?workspace=tracker" : "/dashboard?workspace=invoices"} className="flex items-center gap-2 lg:hidden" aria-label={isTracker ? "Time Tracker dashboard" : "Hour Bill dashboard"}>
         <LogoMark size={26} />
-        <span className="text-sm font-bold">{isTracker ? "Time Tracker" : "Invoices Master"}</span>
+        <span className="text-sm font-bold">{isTracker ? "Time Tracker" : "Hour Bill"}</span>
       </Link>
 
       <div className="hidden min-w-0 lg:block">

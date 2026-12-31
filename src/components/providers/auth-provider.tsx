@@ -101,7 +101,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (typeof caches !== "undefined") {
       const keys = await caches.keys();
       await Promise.all(
-        keys.filter((key) => key.startsWith("im-pages-")).map((key) => caches.delete(key)),
+        keys
+          .filter((key) => key.startsWith("hb-pages-") || key.startsWith("im-pages-"))
+          .map((key) => caches.delete(key)),
       );
     }
     window.location.href = "/login";

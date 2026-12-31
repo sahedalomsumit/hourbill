@@ -95,7 +95,7 @@ function DataSettings() {
     ]);
     const backup = {
       exported_at: new Date().toISOString(),
-      app: "Invoices Master",
+      app: "Hour Bill",
       profile,
       settings,
       clients,
@@ -107,7 +107,7 @@ function DataSettings() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `invoices-master-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = `hour-bill-backup-${new Date().toISOString().slice(0, 10)}.json`;
     link.click();
     URL.revokeObjectURL(url);
     toast.success("Backup downloaded");
@@ -432,7 +432,7 @@ function SettingsContent() {
       <Separator className="my-8" />
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <Database className="h-3.5 w-3.5" />
-        Invoices Master — Invoices Made Simple. Data stored locally in IndexedDB, synchronized with
+        Hour Bill — Time tracking and invoicing, together. Data stored locally in IndexedDB, synchronized with
         Appwrite when configured.
         <Badge variant="neutral" className="ml-auto gap-1">
           <Cloud className="h-3 w-3" /> {APPWRITE_CONFIGURED ? "Appwrite connected" : "Local mode"}

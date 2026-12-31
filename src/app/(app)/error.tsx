@@ -13,7 +13,7 @@ export default function AppError({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error("[invoices-master]", error);
+    console.error("[hour-bill]", error);
   }, [error]);
 
   return (

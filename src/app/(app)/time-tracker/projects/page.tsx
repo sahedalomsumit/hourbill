@@ -34,13 +34,14 @@ export default function ProjectsPage() {
   const [dragging, setDragging] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
 
-  const createProject = () => {
+  const createProject = async () => {
     const name = newProject.trim();
     if (!name) return;
-    addProject(name);
-    assignProjectClient(name, newClientId);
-    setNewProject("");
-    setNewClientId("");
+    if (await addProject(name)) {
+      await assignProjectClient(name, newClientId);
+      setNewProject("");
+      setNewClientId("");
+    }
   };
 
   const openProject = (project: string) => router.push(`/time-tracker?project=${encodeURIComponent(project)}`);
@@ -48,7 +49,7 @@ export default function ProjectsPage() {
   const dropOn = (target: string, source: string | null) => {
     const from = projects.indexOf(source ?? "");
     const to = projects.indexOf(target);
-    if (from >= 0 && to >= 0 && from !== to) reorderProjects(from, to);
+    if (from >= 0 && to >= 0 && from !== to) void reorderProjects(from, to);
     setDragging(null);
     setDragOver(null);
   };
@@ -68,7 +69,7 @@ export default function ProjectsPage() {
           <Input
             value={newProject}
             onChange={(event) => setNewProject(event.target.value)}
-            onKeyDown={(event) => { if (event.key === "Enter") createProject(); }}
+            onKeyDown={(event) => { if (event.key === "Enter") void createProject(); }}
             placeholder="Add a project name"
             aria-label="New project name"
             maxLength={100}
@@ -84,7 +85,7 @@ export default function ProjectsPage() {
               <option key={client.id} value={client.id}>{clientLabel(client)}</option>
             ))}
           </Select>
-          <Button onClick={createProject} disabled={!newProject.trim()} className="shrink-0"><Plus className="h-4 w-4" /> Add project</Button>
+          <Button onClick={() => void createProject()} disabled={!newProject.trim()} className="shrink-0"><Plus className="h-4 w-4" /> Add project</Button>
         </CardContent>
       </Card>
       {projects.length === 0 ? (
@@ -150,7 +151,7 @@ export default function ProjectsPage() {
                       <Select
                         aria-label={`Client for ${project}`}
                         value={projectClients[project] ?? ""}
-                        onChange={(event) => assignProjectClient(project, event.target.value)}
+                        onChange={(event) => void assignProjectClient(project, event.target.value)}
                         className="h-8 py-1 text-xs"
                         draggable={false}
                       >

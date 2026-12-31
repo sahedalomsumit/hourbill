@@ -140,7 +140,7 @@ export function LoginForm() {
       </Button>
 
       <p className="text-center text-sm text-muted-foreground">
-        {registering ? "Already have an account?" : "New to Invoices Master?"}{" "}
+        {registering ? "Already have an account?" : "New to Hour Bill?"}{" "}
         <button type="button" className="font-medium text-primary hover:underline" onClick={() => { setRegistering((value) => !value); setError(null); }}>
           {registering ? "Sign in" : "Create an account"}
         </button>

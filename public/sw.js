@@ -1,6 +1,6 @@
 /* eslint-disable no-undef */
 /**
- * Invoices Master service worker.
+ * Hour Bill service worker.
  *
  * Strategy
  *  - App shell (HTML navigations): network first, fall back to the cached copy
@@ -16,12 +16,12 @@
  * at the domain root and under a GitHub Pages project sub-path.
  */
 
-const VERSION = "v5";
-const STATIC_CACHE = `im-static-${VERSION}`;
-const PAGES_CACHE = `im-pages-${VERSION}`;
+const VERSION = "v6";
+const STATIC_CACHE = `hb-static-${VERSION}`;
+const PAGES_CACHE = `hb-pages-${VERSION}`;
 const MAX_PAGES = 40;
 
-// "/" or "/invoicesmaster/" — always with a trailing slash.
+// "/" or "/hourbill/" — always with a trailing slash.
 const BASE = new URL(self.registration.scope).pathname;
 const path = (suffix) => `${BASE}${suffix.replace(/^\//, "")}`;
 
@@ -64,7 +64,12 @@ self.addEventListener("activate", (event) => {
       const keys = await caches.keys();
       await Promise.all(
         keys
-          .filter((key) => key.startsWith("im-") && key !== STATIC_CACHE && key !== PAGES_CACHE)
+          .filter(
+            (key) =>
+              (key.startsWith("hb-") || key.startsWith("im-")) &&
+              key !== STATIC_CACHE &&
+              key !== PAGES_CACHE,
+          )
           .map((key) => caches.delete(key)),
       );
       if (self.registration.navigationPreload) {
@@ -139,7 +144,7 @@ async function networkFirstPage(request) {
     const shell = await caches.match(path("offline/"));
     if (shell) return shell;
     return new Response(
-      "<!doctype html><meta charset=utf-8><title>Offline</title><body style='font-family:system-ui;padding:2rem'><h1>You are offline</h1><p>Open Invoices Master once while online to cache the app shell.</p></body>",
+      "<!doctype html><meta charset=utf-8><title>Offline</title><body style='font-family:system-ui;padding:2rem'><h1>You are offline</h1><p>Open Hour Bill once while online to cache the app shell.</p></body>",
       { headers: { "Content-Type": "text/html; charset=utf-8" }, status: 200 },
     );
   }

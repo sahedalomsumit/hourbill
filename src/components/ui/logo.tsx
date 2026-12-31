@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils/cn";
 
-/** Invoices Master logo: a document symbol built from the brand palette. */
+/** Hour Bill logo: a document symbol built from the brand palette. */
 export function LogoMark({ className, size = 32 }: { className?: string; size?: number }) {
   return (
     <svg
@@ -11,7 +11,7 @@ export function LogoMark({ className, size = 32 }: { className?: string; size?: 
       xmlns="http://www.w3.org/2000/svg"
       className={cn("shrink-0", className)}
       role="img"
-      aria-label="Invoices Master logo"
+      aria-label="Hour Bill logo"
     >
       <rect width="48" height="48" rx="12" fill="#71C9CE" />
       <path
@@ -43,10 +43,10 @@ export function Logo({
     <div className={cn("flex items-center gap-2.5", className)}>
       <LogoMark size={size} />
       <div className="leading-tight">
-        <p className="text-[15px] font-bold tracking-tight text-foreground">Invoices Master</p>
+        <p className="text-[15px] font-bold tracking-tight text-foreground">Hour Bill</p>
         {showTagline ? (
-          <p className="text-2xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
-            Invoices Made Simple.
+          <p className="text-xs font-medium tracking-[0.14em] text-muted-foreground">
+            Tracking & Invoicing
           </p>
         ) : null}
       </div>

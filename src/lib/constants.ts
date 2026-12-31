@@ -2,8 +2,8 @@ import type { Profile, UserSettings } from "@/types/db";
 
 export const LOCAL_USER_ID = "00000000-0000-4000-8000-000000000001";
 
-export const APP_NAME = "Invoices Master";
-export const APP_TAGLINE = "Invoices Made Simple.";
+export const APP_NAME = "Hour Bill";
+export const APP_TAGLINE = "Time tracking and invoicing, together.";
 export const APP_DESCRIPTION =
   "A personal invoice management workspace for creating invoices, managing clients, tracking payments, and keeping freelance business finances organized.";
 
@@ -85,6 +85,9 @@ export function defaultSettings(userId: string): UserSettings {
     bic: "",
     payment_instructions: "",
     payment_accounts: "[]",
+    project_types: "[]",
+    project_names: "[]",
+    project_clients: "{}",
     email_sender_name: "Sahed Alom Sumit",
     email_sender_email: "sahedalomsumit@gmail.com",
     email_default_subject: DEFAULT_EMAIL_SUBJECT,
@@ -125,7 +128,7 @@ export const APPWRITE_CONFIGURED = Boolean(APPWRITE_ENDPOINT && APPWRITE_PROJECT
 export const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "";
 
 /**
- * Sub-path the app is served from, e.g. "/invoicesmaster" on a GitHub Pages
+ * Sub-path the app is served from, e.g. "/hourbill" on a GitHub Pages
  * project site. Empty string when served from the domain root.
  */
 export const BASE_PATH = (process.env.NEXT_PUBLIC_BASE_PATH ?? "").replace(/\/$/, "");

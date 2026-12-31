@@ -8,7 +8,8 @@ import { StatCard } from "@/components/dashboard/stat-card";
 import { DEFAULT_PROJECT_TYPES, useSharedProjects, useSharedProjectTypes } from "@/hooks/use-shared-projects";
 
 type Entry = { id: string; description: string; project: string; projectName?: string; startedAt: number; duration: number; day: string };
-const STORAGE_KEY = "invoicesmaster.time-tracker.entries.v1";
+const STORAGE_KEY = "hourbill.time-tracker.entries.v1";
+const LEGACY_STORAGE_KEY = "invoicesmaster.time-tracker.entries.v1";
 function formatDuration(seconds: number) {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
@@ -33,7 +34,7 @@ export default function TimeTrackerPage() {
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
+      const saved = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as { entries?: Entry[]; runningSince?: number | null; description?: string; project?: string; projectName?: string };
         setEntries(parsed.entries ?? []);

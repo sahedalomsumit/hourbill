@@ -1,9 +1,8 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import { PDFDocument, PDFString, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import type { Client, Invoice, InvoiceItem, Profile, UserSettings } from "@/types/db";
 import { TAX_TREATMENT_NOTES } from "@/lib/invoices/calculate";
 import { getInvoicePaymentAccounts, paymentAccountPdfLines } from "@/lib/payments/accounts";
-import { effectiveStatus, INVOICE_STATUS_LABELS } from "@/lib/invoices/status";
 import { formatDate } from "@/lib/utils/dates";
 import { formatCurrency } from "@/lib/utils/money";
 
@@ -35,15 +34,6 @@ const COLORS = {
   white: rgb(1, 1, 1),
   zebra: rgb(0.976, 0.984, 0.988),
   danger: rgb(0.72, 0.11, 0.11),
-};
-
-const STATUS_COLORS: Record<string, ReturnType<typeof rgb>> = {
-  paid: rgb(0.05, 0.5, 0.35),
-  overdue: COLORS.danger,
-  cancelled: COLORS.muted,
-  draft: COLORS.muted,
-  sent: rgb(0.05, 0.42, 0.65),
-  partially_paid: rgb(0.75, 0.45, 0.05),
 };
 
 function safeText(value: string | null | undefined): string {
@@ -152,7 +142,7 @@ function hr(ctx: Ctx, yTop: number, color = COLORS.line, thickness = 1) {
 async function embedLogo(
   doc: PDFDocument,
   logoUrl: string | null | undefined,
-): Promise<{ width: number; height: number; draw: (page: PDFPage, x: number, yTop: number, max: number) => void } | null> {
+): Promise<{ width: number; height: number; draw: (page: PDFPage, x: number, yTop: number) => void } | null> {
   if (!logoUrl || !logoUrl.startsWith("data:image")) return null;
   try {
     const match = logoUrl.match(/^data:image\/(png|jpe?g);base64,(.+)$/i);
@@ -161,30 +151,24 @@ async function embedLogo(
     const image = match[1].toLowerCase().includes("png")
       ? await doc.embedPng(bytes)
       : await doc.embedJpg(bytes);
-    const scale = Math.min(120 / image.width, 46 / image.height, 1);
+    const scale = Math.min(110 / image.width, 46 / image.height, 1);
     const width = image.width * scale;
     const height = image.height * scale;
     return {
       width,
       height,
-      draw: (page, x, yTop, max) => {
-        const s = Math.min(max / width, max / height, 1);
+      draw: (page, x, yTop) => {
         page.drawImage(image, {
           x,
-          y: A4.height - yTop - height * s,
-          width: width * s,
-          height: height * s,
+          y: A4.height - yTop - height,
+          width,
+          height,
         });
       },
     };
   } catch {
     return null;
   }
-}
-
-function statusLabel(invoice: Invoice): string {
-  const status = effectiveStatus(invoice);
-  return INVOICE_STATUS_LABELS[status] ?? status;
 }
 
 /**
@@ -198,8 +182,8 @@ export async function buildInvoicePdf(input: InvoicePdfInput, fonts: PdfFonts): 
   doc.setTitle(`Invoice ${invoice.invoice_number}`);
   doc.setAuthor(profile.business_name || profile.full_name);
   doc.setSubject(`Invoice ${invoice.invoice_number} for ${client.name}`);
-  doc.setCreator("Invoices Master");
-  doc.setProducer("Invoices Master");
+  doc.setCreator("Hour Bill");
+  doc.setProducer("Hour Bill");
 
   const regular = await doc.embedFont(fonts.regular, { subset: true });
   const semibold = await doc.embedFont(fonts.semibold, { subset: true });
@@ -229,9 +213,9 @@ export async function buildInvoicePdf(input: InvoicePdfInput, fonts: PdfFonts): 
   // Header: logo + business identity
   const headerY = 48;
   if (logo) {
-    logo.draw(ctx.page, MARGIN, headerY, 46);
+    logo.draw(ctx.page, MARGIN, headerY);
   }
-  const brandX = logo ? MARGIN + Math.min(logo.width, 46) + 14 : MARGIN;
+  const brandX = logo ? MARGIN + logo.width + 14 : MARGIN;
   const businessName = safeText(profile.business_name) || safeText(profile.full_name);
   const nameSize = 15;
   let nameY = headerY;
@@ -302,25 +286,6 @@ export async function buildInvoicePdf(input: InvoicePdfInput, fonts: PdfFonts): 
     color: COLORS.body,
     align: "right",
   });
-  const pillLabel = statusLabel(invoice).toUpperCase();
-  const pillWidth = semibold.widthOfTextAtSize(pillLabel, 7.5) + 16;
-  ctx.page.drawRectangle({
-    x: rightX - pillWidth,
-    y: A4.height - 104,
-    width: pillWidth,
-    height: 16,
-    color: COLORS.ice,
-    borderColor: COLORS.pale,
-    borderWidth: 0.75,
-
-  });
-  text(ctx, pillLabel, rightX - pillWidth / 2, 96.5, {
-    size: 7.5,
-    font: semibold,
-    color: STATUS_COLORS[effectiveStatus(invoice)] ?? COLORS.body,
-    align: "center",
-  });
-
   ctx.y = 128;
   hr(ctx, ctx.y, COLORS.line, 0.8);
 
@@ -370,7 +335,6 @@ export async function buildInvoicePdf(input: InvoicePdfInput, fonts: PdfFonts): 
   };
   metaRow("Issue date", formatDate(invoice.issue_date));
   metaRow("Due date", formatDate(invoice.due_date));
-  if (invoice.payment_terms) metaRow("Payment terms", invoice.payment_terms);
   if (invoice.reference) metaRow("Reference", invoice.reference);
   if (invoice.purchase_order) metaRow("PO number", invoice.purchase_order);
 
@@ -663,15 +627,31 @@ export async function buildInvoicePdf(input: InvoicePdfInput, fonts: PdfFonts): 
       font: regular,
       color: COLORS.muted,
     });
-    const credit = `Generated with Invoices Master · ${invoice.invoice_number}`;
+    const footerUrl = "https://sahedalomsumit.github.io/hourbill/";
+    const credit = `Generated with Hour Bill · ${footerUrl}`;
     const creditWidth = regular.widthOfTextAtSize(credit, 6.5);
+    const creditX = (A4.width - creditWidth) / 2;
     page.drawText(credit, {
-      x: (A4.width - creditWidth) / 2,
+      x: creditX,
       y: 28,
       size: 6.5,
       font: regular,
       color: COLORS.muted,
     });
+    const linkAnnot = doc.context.register(
+      doc.context.obj({
+        Type: "Annot",
+        Subtype: "Link",
+        Rect: [creditX - 2, 24, creditX + creditWidth + 2, 36],
+        Border: [0, 0, 0],
+        A: {
+          Type: "Action",
+          S: "URI",
+          URI: PDFString.of(footerUrl),
+        },
+      }),
+    );
+    page.node.addAnnot(linkAnnot);
   });
 
   // Cancelled watermark

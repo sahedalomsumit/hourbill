@@ -1,8 +1,8 @@
 {
-  "name": "invoices-master",
+  "name": "hour-bill",
   "version": "1.0.0",
   "private": false,
-  "description": "Invoices Master — Invoices Made Simple. A public, offline-first invoicing web app.",
+  "description": "Hour Bill — Time tracking and invoicing, together. A public, offline-first invoicing web app.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

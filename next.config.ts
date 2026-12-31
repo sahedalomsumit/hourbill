@@ -6,7 +6,7 @@ import type { NextConfig } from "next";
  * Pages, Appwrite Sites, or any static host without a Node server.
  *
  * Set NEXT_PUBLIC_BASE_PATH when the site is served from a sub-directory, e.g.
- * `/invoicesmaster` for a GitHub Pages project site.
+ * `/hourbill` for a GitHub Pages project site.
  */
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH?.trim() || "";
 

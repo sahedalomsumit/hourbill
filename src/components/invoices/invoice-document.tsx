@@ -1,11 +1,9 @@
 import type { Client, Invoice, InvoiceItem, Profile, UserSettings } from "@/types/db";
 import { TAX_TREATMENT_NOTES } from "@/lib/invoices/calculate";
-import { effectiveStatus, INVOICE_STATUS_LABELS } from "@/lib/invoices/status";
 import { formatCurrency } from "@/lib/utils/money";
 import { formatDate } from "@/lib/utils/dates";
 import { LogoMark } from "@/components/ui/logo";
 import { cn } from "@/lib/utils/cn";
-import { Badge } from "@/components/ui/badge";
 import { getInvoicePaymentAccounts } from "@/lib/payments/accounts";
 
 export function InvoiceDocument({
@@ -27,7 +25,6 @@ export function InvoiceDocument({
 }) {
   const money = (value: number) => formatCurrency(value, invoice.currency);
   const businessName = profile.business_name || profile.full_name;
-  const status = effectiveStatus(invoice);
   const paymentAccounts = getInvoicePaymentAccounts(settings, invoice);
   const addressLine = [
     profile.business_address,
@@ -74,12 +71,6 @@ export function InvoiceDocument({
         <div className="text-right">
           <p className="text-2xl font-extrabold tracking-tight text-slate-900">INVOICE</p>
           <p className="text-[13px] font-semibold text-slate-700">{invoice.invoice_number}</p>
-          <Badge
-            className="mt-2 border-slate-200 bg-slate-50 text-slate-600"
-            variant="outline"
-          >
-            {INVOICE_STATUS_LABELS[status]}
-          </Badge>
         </div>
       </div>
 
@@ -113,9 +104,6 @@ export function InvoiceDocument({
         <dl className="space-y-1.5 text-[12px] sm:text-right">
           <MetaRow label="Issue date" value={formatDate(invoice.issue_date)} />
           <MetaRow label="Due date" value={formatDate(invoice.due_date)} />
-          {invoice.payment_terms ? (
-            <MetaRow label="Payment terms" value={invoice.payment_terms} />
-          ) : null}
           {invoice.reference ? <MetaRow label="Reference" value={invoice.reference} /> : null}
           {invoice.purchase_order ? (
             <MetaRow label="PO number" value={invoice.purchase_order} />
@@ -301,7 +289,14 @@ export function InvoiceDocument({
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-[10px] text-slate-400">
         <span>{settings.invoice_footer || `${businessName} — thank you for your business.`}</span>
-        <span>Generated with Invoices Master</span>
+        <a
+          href="https://sahedalomsumit.github.io/hourbill/"
+          target="_blank"
+          rel="noreferrer"
+          className="underline underline-offset-2"
+        >
+          Generated with Hour Bill
+        </a>
       </div>
     </div>
   );

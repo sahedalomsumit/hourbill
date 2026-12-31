@@ -87,6 +87,9 @@ export interface UserSettings extends BaseRecord {
   bic: string;
   payment_instructions: string;
   payment_accounts?: string;
+  project_types?: string;
+  project_names?: string;
+  project_clients?: string;
   email_sender_name: string;
   email_sender_email: string;
   email_default_subject: string;

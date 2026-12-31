@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Creates an initial account for Invoices Master.
+ * Creates an initial account for Hour Bill.
  *
  *   node scripts/appwrite-owner.mjs --email you@example.com --password "…" [--name "Your Name"]
  *

@@ -68,7 +68,7 @@ export default function DashboardPage() {
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-2xs font-semibold uppercase tracking-[0.16em] text-primary">
-            Invoices Made Simple.
+            Time tracking and invoicing, together.
           </p>
           <h1 className="text-2xl font-bold tracking-tight">Welcome back</h1>
           <p className="text-sm text-muted-foreground">

@@ -19,8 +19,8 @@ export default function ProjectTypesPage() {
   const [dragging, setDragging] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
 
-  const createType = () => {
-    if (addProjectType(newType)) setNewType("");
+  const createType = async () => {
+    if (await addProjectType(newType)) setNewType("");
   };
 
   const openType = (type: string) => router.push(`/time-tracker?projectType=${encodeURIComponent(type)}`);
@@ -28,7 +28,7 @@ export default function ProjectTypesPage() {
   const dropOn = (target: string, source: string | null) => {
     const from = projectTypes.indexOf(source ?? "");
     const to = projectTypes.indexOf(target);
-    if (from >= 0 && to >= 0 && from !== to) reorderProjectTypes(from, to);
+    if (from >= 0 && to >= 0 && from !== to) void reorderProjectTypes(from, to);
     setDragging(null);
     setDragOver(null);
   };
@@ -48,12 +48,12 @@ export default function ProjectTypesPage() {
           <Input
             value={newType}
             onChange={(event) => setNewType(event.target.value)}
-            onKeyDown={(event) => { if (event.key === "Enter") createType(); }}
+            onKeyDown={(event) => { if (event.key === "Enter") void createType(); }}
             placeholder="Add a project type"
             aria-label="New project type"
             maxLength={100}
           />
-          <Button onClick={createType} disabled={!newType.trim()} className="shrink-0"><Plus className="h-4 w-4" /> Add type</Button>
+          <Button onClick={() => void createType()} disabled={!newType.trim()} className="shrink-0"><Plus className="h-4 w-4" /> Add type</Button>
         </CardContent>
       </Card>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

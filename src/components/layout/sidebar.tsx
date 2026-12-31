@@ -103,7 +103,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col">
       <div className="px-3 pb-4 pt-2">
-        <Link href={isTracker ? "/time-tracker" : "/dashboard"} onClick={onNavigate} aria-label={isTracker ? "Time Tracker dashboard" : "Invoices Master dashboard"}>
+        <Link href={isTracker ? "/time-tracker" : "/dashboard"} onClick={onNavigate} aria-label={isTracker ? "Time Tracker dashboard" : "Hour Bill dashboard"}>
           <Logo showTagline />
         </Link>
       </div>

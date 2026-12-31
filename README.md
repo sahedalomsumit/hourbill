@@ -1,6 +1,6 @@
-# Invoices Master
+# Hour Bill
 
-**Invoices Made Simple.**
+**Time tracking and invoicing, together.**
 
 A public invoice-management web app. Anyone can create an account; each account's business data is private.
 Create invoices, track payments, export professional PDFs, email them to clients, and keep working
@@ -14,7 +14,7 @@ Built with Next.js 15 (App Router, static export), TypeScript, Tailwind CSS, sha
 React Hook Form + Zod, IndexedDB (`idb`), `pdf-lib`, Appwrite (Auth, TablesDB, Storage, Functions) and
 Resend.
 
-**Live:** <https://sahedalomsumit.github.io/invoicesmaster/>
+**Live:** <https://sahedalomsumit.github.io/hourbill/>
 
 ---
 
@@ -149,16 +149,16 @@ secrets live in Appwrite Functions, not in the bundle.
 
 | Variable | Scope | Purpose |
 | --- | --- | --- |
-| `NEXT_PUBLIC_BASE_PATH` | build | Sub-path the site is served from. `/invoicesmaster` for the GitHub Pages project site, empty at a domain root |
+| `NEXT_PUBLIC_BASE_PATH` | build | Sub-path the site is served from. `/hourbill` for the GitHub Pages project site, empty at a domain root |
 | `NEXT_PUBLIC_APP_URL` | build | Absolute site URL used in links and emails |
 | `NEXT_PUBLIC_APPWRITE_ENDPOINT` | build | `https://fra.cloud.appwrite.io/v1` |
 | `NEXT_PUBLIC_APPWRITE_PROJECT_ID` | build | Appwrite project ID |
-| `NEXT_PUBLIC_APPWRITE_DATABASE_ID` | build | Defaults to `invoicesmaster` |
+| `NEXT_PUBLIC_APPWRITE_DATABASE_ID` | build | Defaults to `invoicesmaster` (legacy ID kept so existing Appwrite data stays connected) |
 | `NEXT_PUBLIC_APPWRITE_BUCKET_ID` | build | Defaults to `invoice-pdfs` |
 | `NEXT_PUBLIC_APPWRITE_EMAIL_FUNCTION_ID` | build | Defaults to `send-invoice` |
 | `APPWRITE_API_KEY` | **scripts only** | Provisioning and function deployment. Never part of the build |
 | `RESEND_API_KEY` | **function secret** | Copied into the `send-invoice` function by `appwrite:functions` |
-| `RESEND_FROM_EMAIL` | **function secret** | Verified sender, e.g. `Invoices Master <invoices@your-domain>` |
+| `RESEND_FROM_EMAIL` | **function secret** | Verified sender, e.g. `Hour Bill <invoices@your-domain>` |
 | `RESEND_WEBHOOK_SECRET` | **function secret** | Enables Svix signature verification on the webhook |
 
 `.env.example` lists all of them. Local runs read `.env.local`; the Pages build receives the public
@@ -224,7 +224,7 @@ Pages is the production host, served from a project sub-path.
 2. Push to `main`. `.github/workflows/deploy.yml` typechecks, lints, runs the unit tests, builds the
    static export and publishes `out/`.
 3. The workflow supplies the public environment values, including
-   `NEXT_PUBLIC_BASE_PATH=/invoicesmaster` — the same path as the repository name. If you rename the
+   `NEXT_PUBLIC_BASE_PATH=/hourbill` — the same path as the repository name. If you rename the
    repository (or attach a custom domain), update that value and `NEXT_PUBLIC_APP_URL`.
 4. Add the production hostname under Appwrite → *Platforms* → *Web*.
 
@@ -331,7 +331,7 @@ The hostname is not registered in Appwrite → *Platforms* → *Web*, or the end
 match the project region.
 
 **The site loads but every asset 404s on Pages.**
-`NEXT_PUBLIC_BASE_PATH` does not match the URL prefix (`/invoicesmaster`). Fix it in the workflow and
+`NEXT_PUBLIC_BASE_PATH` does not match the URL prefix (`/hourbill`). Fix it in the workflow and
 redeploy.
 
 **A detail page shows "not found" or an empty shell after a refresh on Pages.**

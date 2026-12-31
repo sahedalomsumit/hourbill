@@ -15,7 +15,7 @@ export default function OfflinePage() {
         </div>
         <h1 className="text-2xl font-bold">You are offline</h1>
         <p className="mx-auto max-w-md text-sm text-muted-foreground">
-          This page has not been cached yet. Open Invoices Master once while online — after that,
+          This page has not been cached yet. Open Hour Bill once while online — after that,
           your dashboard, clients and invoices stay available without a connection.
         </p>
       </div>

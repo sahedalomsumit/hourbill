@@ -109,7 +109,7 @@ export function renderInvoiceEmail(input: {
                       ${escapeHtml(input.businessName)}
                     </td>
                     <td align="right" style="font-size:10px;font-weight:600;letter-spacing:0.16em;text-transform:uppercase;color:#a6e3e9;">
-                      Invoices Made Simple.
+                      Time tracking and invoicing, together.
                     </td>
                   </tr>
                 </table>
@@ -157,7 +157,7 @@ export function renderInvoiceEmail(input: {
             </tr>
             <tr>
               <td style="background-color:#f8fafc;padding:14px 28px;border-top:1px solid #e2e8f0;font-size:11px;color:#94a3b8;">
-                Sent with Invoices Master — Invoices Made Simple.
+                Sent with Hour Bill — Time tracking and invoicing, together.
               </td>
             </tr>
           </table>

@@ -13,6 +13,7 @@ import type {
   UserSettings,
 } from "@/types/db";
 
+// Kept as "invoices-master" so existing local data is not lost after the rename.
 export const DB_NAME = "invoices-master";
 export const DB_VERSION = 1;
 
@@ -28,7 +29,7 @@ export interface MetaRow {
   value: unknown;
 }
 
-export interface InvoicesMasterDB extends DBSchema {
+export interface HourBillDB extends DBSchema {
   profiles: { key: string; value: LocalRecord<Profile> };
   settings: { key: string; value: LocalRecord<UserSettings> };
   clients: {
@@ -74,18 +75,18 @@ export interface InvoicesMasterDB extends DBSchema {
   meta: { key: string; value: MetaRow };
 }
 
-let dbPromise: Promise<IDBPDatabase<InvoicesMasterDB>> | null = null;
+let dbPromise: Promise<IDBPDatabase<HourBillDB>> | null = null;
 
 export function isBrowser(): boolean {
   return typeof window !== "undefined" && typeof indexedDB !== "undefined";
 }
 
-export function getDB(): Promise<IDBPDatabase<InvoicesMasterDB>> {
+export function getDB(): Promise<IDBPDatabase<HourBillDB>> {
   if (!isBrowser()) {
     return Promise.reject(new Error("IndexedDB is only available in the browser"));
   }
   if (!dbPromise) {
-    dbPromise = openDB<InvoicesMasterDB>(DB_NAME, DB_VERSION, {
+    dbPromise = openDB<HourBillDB>(DB_NAME, DB_VERSION, {
       upgrade(db) {
         if (!db.objectStoreNames.contains("profiles")) {
           db.createObjectStore("profiles", { keyPath: "id" });
@@ -135,7 +136,7 @@ export function getDB(): Promise<IDBPDatabase<InvoicesMasterDB>> {
         }
       },
       blocked() {
-        console.warn("[invoices-master] IndexedDB upgrade blocked by another tab");
+        console.warn("[hour-bill] IndexedDB upgrade blocked by another tab");
       },
     });
   }

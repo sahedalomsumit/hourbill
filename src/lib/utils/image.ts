@@ -15,13 +15,6 @@ export async function fileToDataUrl(file: File, maxSize = 420): Promise<string> 
     reader.readAsDataURL(file);
   });
 
-  if (file.type === "image/svg+xml") {
-    if (dataUrl.length > MAX_IMAGE_DATA_URL_LENGTH) {
-      throw new Error("Image is too large after processing. Choose a smaller image.");
-    }
-    return dataUrl;
-  }
-
   const image = await new Promise<HTMLImageElement>((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);

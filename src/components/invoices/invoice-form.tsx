@@ -317,7 +317,7 @@ export function InvoiceForm({
                 className="sm:col-span-2"
               >
                 <div className="flex gap-2">
-                  <Select id="client_id" {...form.register("client_id")} className="flex-1">
+                  <Select id="client_id" {...form.register("client_id")} value={watched.client_id ?? ""} className="flex-1">
                     <option value="">Choose a client…</option>
                     {data.clients.map((client) => (
                       <option key={client.id} value={client.id}>

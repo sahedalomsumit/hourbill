@@ -232,10 +232,20 @@ function useSaveSettings(defaults: UserSettings) {
   const submit = form.handleSubmit(async (values) => {
     if (!user) return;
     try {
-      await saveSettings(user.id, {
+      const payload: Partial<UserSettings> = {
         ...values,
         payment_accounts: values.payment_accounts ?? defaults.payment_accounts ?? "[]",
-      });
+      };
+      const projectTypes = values.project_types ?? defaults.project_types;
+      const projectNames = values.project_names ?? defaults.project_names;
+      const projectClients = values.project_clients ?? defaults.project_clients;
+      if (projectTypes !== undefined) payload.project_types = projectTypes;
+      else delete payload.project_types;
+      if (projectNames !== undefined) payload.project_names = projectNames;
+      else delete payload.project_names;
+      if (projectClients !== undefined) payload.project_clients = projectClients;
+      else delete payload.project_clients;
+      await saveSettings(user.id, payload);
       toast.success("Settings saved");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save settings");
